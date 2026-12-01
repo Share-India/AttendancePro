@@ -401,7 +401,7 @@ class ExamImportIT {
         Instant start = Instant.now().plus(Duration.ofHours(1));
         return new ExamRequest(code, "Product knowledge", null, null,
                 start, start.plus(Duration.ofHours(3)),
-                25, 5, 5, 0, 40,
+                25, 5, 5, 100, 0, 40,
                 true, true, false, ExamFeedbackVisibility.IMMEDIATE,
                 List.of(new ExamRequest.AudienceRule("GLOBAL", null)));
     }

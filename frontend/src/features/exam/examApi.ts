@@ -27,6 +27,8 @@ export interface ExamPayload {
   durationMinutes: number;
   entryClosesBeforeMinutes: number;
   marksPerQuestion: number;
+  /** What the paper is worth. Declared, not derived from the questions. */
+  totalMarks: number;
   negativeMarks: number;
   passMarks: number;
   shuffleQuestions: boolean;

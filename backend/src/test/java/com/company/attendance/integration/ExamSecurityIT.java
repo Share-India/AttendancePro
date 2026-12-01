@@ -390,7 +390,7 @@ class ExamSecurityIT {
         Instant now = Instant.now();
         return new ExamRequest(code, "Product knowledge", null, null,
                 now.minus(Duration.ofMinutes(5)), now.plus(Duration.ofHours(3)),
-                25, 5, 5, 0, 40, true, true, false, feedback, audience);
+                25, 5, 5, 100, 0, 40, true, true, false, feedback, audience);
     }
 
     private MockMultipartFile file() {

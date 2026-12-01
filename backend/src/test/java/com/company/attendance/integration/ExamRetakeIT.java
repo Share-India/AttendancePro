@@ -501,7 +501,7 @@ class ExamRetakeIT {
 
         Long examId = examService.create(hr, new ExamRequest(code, "Product knowledge", null, null,
                 now.minus(Duration.ofMinutes(5)), now.plus(Duration.ofHours(3)),
-                25, 5, 5, 0, 40, true, true, false, ExamFeedbackVisibility.IMMEDIATE,
+                25, 5, 5, 100, 0, 40, true, true, false, ExamFeedbackVisibility.IMMEDIATE,
                 audience)).id();
 
         importService.importWorkbook(hr, examId, file(), true);

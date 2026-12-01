@@ -2,10 +2,12 @@ package com.company.attendance.service.impl;
 
 import com.company.attendance.audit.AuditLogService;
 import com.company.attendance.dto.request.exam.ExamCancelRequest;
+import com.company.attendance.dto.request.exam.ExamRegradeRequest;
 import com.company.attendance.dto.request.exam.ExamRequest;
 import com.company.attendance.dto.response.PageResponse;
 import com.company.attendance.dto.response.exam.ExamParticipantResponse;
 import com.company.attendance.dto.response.exam.ExamPublishResponse;
+import com.company.attendance.dto.response.exam.ExamRegradeResponse;
 import com.company.attendance.dto.response.exam.ExamQuestionReviewResponse;
 import com.company.attendance.dto.response.exam.ExamResponse;
 import com.company.attendance.dto.response.exam.ExamSummaryResponse;
@@ -391,6 +393,82 @@ public class ExamServiceImpl implements ExamService {
      */
     @Override
     @Transactional
+    public ExamRegradeResponse regrade(UserPrincipal principal, Long examId,
+                                       ExamRegradeRequest request) {
+        Exam exam = examRepository.findById(examId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "No such exam."));
+
+        List<ExamQuestionSet> sets = questionSetRepository.findByExamIdOrderBySetCodeAsc(examId);
+        int paperTotal = sets.stream().mapToInt(ExamQuestionSet::getTotalMarks).max().orElse(0);
+
+        if (paperTotal > 0 && request.passMarks() >= paperTotal) {
+            throw new BusinessException(ErrorCode.POLICY_VIOLATION,
+                    "A pass mark of " + request.passMarks() + " is not below what the paper is "
+                            + "worth (" + paperTotal + "), so nobody could pass without every "
+                            + "mark — which is the situation being corrected. On a paper worth "
+                            + paperTotal + ", forty percent is " + (paperTotal * 40 / 100) + ".");
+        }
+
+        int was = exam.getPassMarks();
+        exam.setPassMarks(request.passMarks());
+        examRepository.save(exam);
+
+        List<Long> participantIds = participantRepository.findRoster(examId).stream()
+                .map(ExamParticipant::getId)
+                .toList();
+
+        int nowPassing = 0;
+        int nowFailing = 0;
+        int unchanged = 0;
+        int attempts = 0;
+
+        for (ExamAttempt attempt : attemptRepository.findByParticipantIdIn(participantIds)) {
+            if (attempt.getSubmittedAt() == null || attempt.getScore() == null) {
+                // Never sat, or abandoned. There is no mark to judge.
+                continue;
+            }
+            attempts++;
+
+            boolean passedBefore = Boolean.TRUE.equals(attempt.getPassed());
+            boolean now = attempt.getScore() >= request.passMarks();
+
+            if (passedBefore == now) {
+                unchanged++;
+                continue;
+            }
+            if (now) {
+                nowPassing++;
+            } else {
+                nowFailing++;
+            }
+            attempt.setPassed(now);
+            attemptRepository.save(attempt);
+        }
+
+        ExamRegradeResponse result = new ExamRegradeResponse(exam.getExamCode(),
+                request.passMarks(), paperTotal, attempts, nowPassing, nowFailing, unchanged);
+
+        // Recorded against a person. Twenty-eight results changing is the kind
+        // of thing somebody asks about months later, and "it was always like
+        // that" must not be a possible answer.
+        auditLogService.record(AuditAction.UPDATE, "Exam", exam.getId(),
+                "Re-graded " + exam.getExamCode() + ": pass mark " + was + " -> "
+                        + request.passMarks() + " out of " + paperTotal + "; "
+                        + nowPassing + " now pass, " + nowFailing + " now fail, "
+                        + unchanged + " unchanged. Reason: " + request.reason().trim(),
+                Map.of("passMarks", was, "paperTotal", paperTotal),
+                Map.of("passMarks", request.passMarks(), "attempts", attempts,
+                        "nowPassing", nowPassing, "nowFailing", nowFailing,
+                        "unchanged", unchanged));
+
+        log.info("Re-graded {}: {} attempts, {} now pass, {} now fail",
+                exam.getExamCode(), attempts, nowPassing, nowFailing);
+
+        return result;
+    }
+
+    @Override
+    @Transactional
     public ExamPublishResponse publish(UserPrincipal principal, Long examId) {
         Exam exam = require(examId);
 
@@ -555,9 +633,20 @@ public class ExamServiceImpl implements ExamService {
         }
 
         int paperTotal = sets.stream().mapToInt(ExamQuestionSet::getTotalMarks).max().orElse(0);
-        if (paperTotal > 0 && exam.getPassMarks() > paperTotal) {
-            blockers.add("the pass mark (" + exam.getPassMarks() + ") is higher than the paper is "
-                    + "worth (" + paperTotal + ")");
+        if (paperTotal > 0 && exam.getPassMarks() >= paperTotal) {
+            blockers.add("the pass mark (" + exam.getPassMarks() + ") is not below what the paper "
+                    + "is worth (" + paperTotal + "), so nobody can pass without every mark");
+        }
+
+        // The declared total against the loaded one. SIIB-02 was set up as a
+        // hundred-mark paper, imported at forty because the spreadsheet
+        // carried its own marks column, and ran with a pass mark that had
+        // silently become every answer right.
+        if (paperTotal > 0 && paperTotal != exam.getTotalMarks()) {
+            blockers.add("the paper adds up to " + paperTotal + " marks but the exam is set up as "
+                    + exam.getTotalMarks() + " — either the marks in the spreadsheet or the total "
+                    + "on the exam is wrong, and the pass mark means something different "
+                    + "depending on which");
         }
         if (!exam.getWindowEnd().isAfter(exam.getWindowStart())) {
             blockers.add("the window closes before it opens");
@@ -670,11 +759,14 @@ public class ExamServiceImpl implements ExamService {
             throw new BusinessException(ErrorCode.INVALID_DATE_RANGE,
                     "The exam has to close after it opens.");
         }
-        if (request.passMarks() > request.marksPerQuestion() * 100) {
-            // A sanity bound only. The real check is against the loaded paper,
-            // in publishBlockers, because the total is not known until then.
+        // Now checkable here rather than only against a paper that has not
+        // been loaded yet: the exam declares what it is worth.
+        if (request.passMarks() >= request.totalMarks()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR,
-                    "That pass mark is higher than any paper could be worth.");
+                    "The pass mark (" + request.passMarks() + ") has to be below what the "
+                            + "exam is worth (" + request.totalMarks() + "). Setting them "
+                            + "equal means every answer must be right, which is almost never "
+                            + "what is meant — a pass mark of 40 on a 100-mark paper is 40%.");
         }
 
         exam.setTitle(request.title().trim());
@@ -685,6 +777,7 @@ public class ExamServiceImpl implements ExamService {
         exam.setDurationMinutes(request.durationMinutes());
         exam.setEntryClosesBeforeMinutes(request.entryClosesBeforeMinutes());
         exam.setMarksPerQuestion(request.marksPerQuestion());
+        exam.setTotalMarks(request.totalMarks());
         exam.setNegativeMarks(request.negativeMarks());
         exam.setPassMarks(request.passMarks());
         exam.setShuffleQuestions(request.shuffleQuestions());

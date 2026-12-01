@@ -1,6 +1,7 @@
 package com.company.attendance.controller;
 
 import com.company.attendance.dto.request.exam.ExamCancelRequest;
+import com.company.attendance.dto.request.exam.ExamRegradeRequest;
 import com.company.attendance.dto.request.exam.ExamRequest;
 import com.company.attendance.dto.request.exam.RetakeRequest;
 import com.company.attendance.dto.response.ApiResponse;
@@ -8,6 +9,7 @@ import com.company.attendance.dto.response.PageResponse;
 import com.company.attendance.dto.response.exam.ExamAnalyticsResponse;
 import com.company.attendance.dto.response.exam.ExamParticipantResponse;
 import com.company.attendance.dto.response.exam.ExamPublishResponse;
+import com.company.attendance.dto.response.exam.ExamRegradeResponse;
 import com.company.attendance.dto.response.exam.ExamQuestionReviewResponse;
 import com.company.attendance.dto.response.exam.ExamResponse;
 import com.company.attendance.dto.response.exam.ExamRetakeResponse;
@@ -112,6 +114,22 @@ public class ExamController {
             @PathVariable Long id) {
         ExamPublishResponse published = examService.publish(principal, id);
         return ResponseEntity.ok(ApiResponse.success(published, published.message()));
+    }
+
+    @PutMapping("/{id}/regrade")
+    @PreAuthorize("hasAuthority('EXAM_MANAGE')")
+    @Operation(summary = "Recompute pass and fail from the marks already awarded",
+            description = "For an exam whose pass mark was wrong when people sat it. No answer "
+                    + "is re-marked; only the pass decision is taken again. Correct the pass "
+                    + "mark first, then run this.")
+    public ResponseEntity<ApiResponse<ExamRegradeResponse>> regrade(
+            @CurrentUser UserPrincipal principal,
+            @PathVariable Long id,
+            @Valid @RequestBody ExamRegradeRequest request) {
+        ExamRegradeResponse result = examService.regrade(principal, id, request);
+        return ResponseEntity.ok(ApiResponse.success(result,
+                result.nowPassing() + " now pass, " + result.nowFailing() + " now fail, "
+                        + result.unchanged() + " unchanged"));
     }
 
     @PutMapping("/{id}/cancel")

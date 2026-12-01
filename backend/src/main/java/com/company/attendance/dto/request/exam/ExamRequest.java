@@ -62,6 +62,20 @@ public record ExamRequest(
         @Min(value = 1, message = "A question has to be worth at least one mark")
         int marksPerQuestion,
 
+        /**
+         * What the paper is worth, declared rather than discovered.
+         *
+         * <p>Independent of {@link #marksPerQuestion}: twenty questions at
+         * five marks is a hundred-mark paper, but so is fifty at two, and the
+         * exam should not have to be imported before anybody can find out
+         * which. The loaded paper is checked against this at publish, so a
+         * spreadsheet carrying its own marks column cannot quietly change what
+         * the pass mark means.
+         */
+        @Min(value = 1, message = "An exam has to be worth at least one mark")
+        @Max(value = 1000, message = "That is more than any paper is worth")
+        int totalMarks,
+
         @Min(value = 0, message = "Negative marking is given as a positive number of marks to deduct")
         int negativeMarks,
 

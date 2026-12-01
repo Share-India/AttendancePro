@@ -136,8 +136,22 @@ public class ExamImportService {
                 principal);
 
         exam.setStatus(ExamStatus.QUESTIONS_LOADED);
-        exam.setTotalMarks(saved.stream().mapToInt(ExamQuestionSet::getTotalMarks).max().orElse(0));
+        // The exam's declared total is deliberately NOT overwritten here any
+        // more. It used to be, which meant a spreadsheet carrying its own
+        // marks column silently decided what the paper was worth and what the
+        // pass mark therefore meant — SIIB-02 was set up as a hundred-mark
+        // paper, imported at forty, and run with a pass mark of 40 that had
+        // quietly become "every answer right". The mismatch is a publish
+        // blocker instead, where it is named and has to be resolved on
+        // purpose.
         examRepository.save(exam);
+
+        int paperTotal = saved.stream().mapToInt(ExamQuestionSet::getTotalMarks).max().orElse(0);
+        if (paperTotal != exam.getTotalMarks()) {
+            log.warn("Exam {} declares {} marks but the imported paper adds up to {}; "
+                            + "publishing is blocked until they agree",
+                    exam.getExamCode(), exam.getTotalMarks(), paperTotal);
+        }
 
         auditLogService.record(AuditAction.EXAM_IMPORT, "Exam", exam.getId(),
                 "Imported " + parsed.questions().size() + " questions into " + exam.getExamCode(),

@@ -25,6 +25,7 @@ interface FormValues {
   durationMinutes: string;
   entryClosesBeforeMinutes: string;
   marksPerQuestion: string;
+  totalMarks: string;
   negativeMarks: string;
   passMarks: string;
   shuffleQuestions: boolean;
@@ -98,6 +99,7 @@ export const ExamFormPage = () => {
       durationMinutes: '25',
       entryClosesBeforeMinutes: '5',
       marksPerQuestion: '5',
+      totalMarks: '100',
       negativeMarks: '0',
       passMarks: '40',
       shuffleQuestions: true,
@@ -131,6 +133,7 @@ export const ExamFormPage = () => {
       durationMinutes: String(exam.durationMinutes),
       entryClosesBeforeMinutes: String(exam.entryClosesBeforeMinutes),
       marksPerQuestion: String(exam.marksPerQuestion),
+      totalMarks: String(exam.totalMarks),
       negativeMarks: String(exam.negativeMarks),
       passMarks: String(exam.passMarks),
       shuffleQuestions: exam.shuffleQuestions,
@@ -167,6 +170,7 @@ export const ExamFormPage = () => {
       durationMinutes: Number(values.durationMinutes),
       entryClosesBeforeMinutes: Number(values.entryClosesBeforeMinutes),
       marksPerQuestion: Number(values.marksPerQuestion),
+      totalMarks: Number(values.totalMarks),
       negativeMarks: Number(values.negativeMarks),
       passMarks: Number(values.passMarks),
       shuffleQuestions: values.shuffleQuestions,
@@ -287,13 +291,27 @@ export const ExamFormPage = () => {
               label="Marks per question"
               type="number"
               min={1}
+              hint="A question's default. The spreadsheet can set its own, and then the paper has to still add up to the total."
               {...register('marksPerQuestion', { required: true })}
+            />
+            <TextField
+              label="Total marks"
+              type="number"
+              min={1}
+              hint="What the whole paper is worth. Independent of the marks per question — twenty questions at five is 100, and so is fifty at two."
+              {...register('totalMarks', { required: 'What is the paper worth?' })}
             />
             <TextField
               label="Pass mark"
               type="number"
               min={0}
-              hint="On marks, not a percentage."
+              hint={`On marks, not a percentage${
+                Number(watch('totalMarks')) > 0 && Number(watch('passMarks')) >= 0
+                  ? ` — ${watch('passMarks') || 0} of ${watch('totalMarks')} is ${Math.round(
+                      (Number(watch('passMarks')) * 100) / Number(watch('totalMarks')),
+                    )}%`
+                  : ''
+              }.`}
               {...register('passMarks', { required: true })}
             />
             <TextField

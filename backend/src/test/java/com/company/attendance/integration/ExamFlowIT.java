@@ -1,6 +1,7 @@
 package com.company.attendance.integration;
 
 import com.company.attendance.dto.request.exam.AnswerSaveRequest;
+import com.company.attendance.dto.request.exam.ExamRegradeRequest;
 import com.company.attendance.dto.request.exam.ExamRequest;
 import com.company.attendance.dto.response.exam.ExamAnalyticsResponse;
 import com.company.attendance.dto.response.exam.ExamAttemptResponse;
@@ -9,6 +10,7 @@ import com.company.attendance.dto.response.exam.ExamPublishResponse;
 import com.company.attendance.dto.response.exam.ExamResultResponse;
 import com.company.attendance.dto.response.exam.MyExamResponse;
 import com.company.attendance.entity.Employee;
+import com.company.attendance.entity.Exam;
 import com.company.attendance.entity.EmployeeShift;
 import com.company.attendance.entity.ExamAttempt;
 import com.company.attendance.entity.ExamQuestion;
@@ -667,6 +669,104 @@ class ExamFlowIT {
         return new Instant[] {now.minus(Duration.ofMinutes(5)), now.plus(Duration.ofHours(3))};
     }
 
+    // -----------------------------------------------------------------
+    // What the paper is worth, and putting a wrong pass mark right
+    //
+    // SIIB-02 ran with a pass mark of 40 against a paper worth 40, so
+    // every answer had to be right. Twenty-eight people sat it and one
+    // passed. Nothing refused it, because the only check was for a pass
+    // mark *higher* than the paper.
+    // -----------------------------------------------------------------
+
+    @Test
+    @DisplayName("a pass mark equal to the total is refused: that is every answer right")
+    void passMarkCannotEqualTheTotal() {
+        assertThatThrownBy(() -> examService.create(hr, new ExamRequest(
+                "PK-FULL", "Product knowledge", null, null,
+                openWindow()[0], openWindow()[1],
+                25, 5, 5, 40, 0, 40,
+                true, true, false, ExamFeedbackVisibility.IMMEDIATE, globalAudience())))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("has to be below what the exam is worth");
+    }
+
+    @Test
+    @DisplayName("a paper that does not add up to the declared total cannot be published")
+    void theDeclaredTotalHasToMatchThePaper() {
+        // Declared as a 90-mark exam; the workbook is twenty questions at
+        // five marks, so the paper is worth 100. Before this check, the
+        // importer simply overwrote the exam's total with the paper's and
+        // the pass mark quietly changed meaning.
+        Long examId = examService.create(hr, new ExamRequest(
+                "PK-MISMATCH", "Product knowledge", null, null,
+                openWindow()[0], openWindow()[1],
+                25, 5, 5, 90, 0, 40,
+                true, true, false, ExamFeedbackVisibility.IMMEDIATE, globalAudience())).id();
+
+        importService.importWorkbook(hr, examId,
+                file(ExamWorkbookFixture.threeSets(QUESTIONS_PER_SET).build()), true);
+
+        assertThat(examService.get(hr, examId).publishBlockers())
+                .anySatisfy(blocker -> assertThat(blocker)
+                        .contains("the paper adds up to 100")
+                        .contains("set up as 90"));
+
+        assertThatThrownBy(() -> examService.publish(hr, examId))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("the import no longer rewrites what the exam says it is worth")
+    void importLeavesTheDeclaredTotalAlone() {
+        Long examId = loadedExam("PK-DECLARED", openWindow());
+
+        // 100 as declared at setup, not whatever the spreadsheet happened to
+        // add up to. This is the line that let SIIB-02 through.
+        assertThat(examService.get(hr, examId).totalMarks()).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("re-grading recomputes pass and fail from the marks already awarded")
+    void regradingCorrectsAWrongPassMark() {
+        Long examId = publishedExam("PK-REGRADE", openWindow());
+
+        // Eleven of twenty right is 55 marks: a pass at 40, a fail at 60.
+        ExamResultResponse sat = sitExam(candidates.get(0), examId, 11);
+        assertThat(sat.score()).isEqualTo(55);
+        assertThat(sat.passed()).isTrue();
+
+        // HR realises the bar was meant to be higher. A published exam cannot
+        // be edited — deliberately — so correcting it is this one operation,
+        // which carries the new mark and the reason together.
+        var result = examService.regrade(hr, examId,
+                new ExamRegradeRequest(60, "Pass mark was set too low at setup"));
+
+        assertThat(result.attempts()).isEqualTo(1);
+        assertThat(result.nowFailing()).isEqualTo(1);
+        assertThat(result.nowPassing()).isZero();
+
+        assertThat(result.passMarks()).isEqualTo(60);
+
+        // The stored result moved, not just the summary.
+        assertThat(attemptRepository.findAll()).filteredOn(a -> a.getSubmittedAt() != null)
+                .allSatisfy(a -> assertThat(a.getPassed()).isFalse());
+    }
+
+    @Test
+    @DisplayName("re-grading is refused while the pass mark still needs every answer")
+    void regradingRefusesToReproduceTheProblem() {
+        Long examId = publishedExam("PK-STILLWRONG", openWindow());
+        sitExam(candidates.get(0), examId, 11);
+
+        // A pass mark equal to the paper is the very thing being corrected, so
+        // the refusal says what forty percent of this paper would be rather
+        // than reporting "0 changed" and leaving somebody to work it out.
+        assertThatThrownBy(() -> examService.regrade(hr, examId,
+                new ExamRegradeRequest(100, "Trying to set it to everything")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("forty percent is 40");
+    }
+
     private List<ExamRequest.AudienceRule> globalAudience() {
         return List.of(new ExamRequest.AudienceRule("GLOBAL", null));
     }
@@ -675,7 +775,7 @@ class ExamFlowIT {
                                 List<ExamRequest.AudienceRule> audience) {
         return new ExamRequest(code, "Product knowledge " + code, null,
                 "Twenty questions, twenty-five minutes.", window[0], window[1],
-                25, 5, 5, 0, 40,
+                25, 5, 5, 100, 0, 40,
                 true, true, false, ExamFeedbackVisibility.IMMEDIATE, audience);
     }
 

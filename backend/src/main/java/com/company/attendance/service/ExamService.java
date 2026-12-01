@@ -1,10 +1,12 @@
 package com.company.attendance.service;
 
 import com.company.attendance.dto.request.exam.ExamCancelRequest;
+import com.company.attendance.dto.request.exam.ExamRegradeRequest;
 import com.company.attendance.dto.request.exam.ExamRequest;
 import com.company.attendance.dto.response.PageResponse;
 import com.company.attendance.dto.response.exam.ExamParticipantResponse;
 import com.company.attendance.dto.response.exam.ExamPublishResponse;
+import com.company.attendance.dto.response.exam.ExamRegradeResponse;
 import com.company.attendance.dto.response.exam.ExamQuestionReviewResponse;
 import com.company.attendance.dto.response.exam.ExamResponse;
 import com.company.attendance.dto.response.exam.ExamSummaryResponse;
@@ -29,6 +31,18 @@ public interface ExamService {
 
     /** Fixes the roster, deals the papers and tells everybody. */
     ExamPublishResponse publish(UserPrincipal principal, Long examId);
+
+    /**
+     * Recomputes stored pass/fail from the marks already awarded.
+     *
+     * <p>For an exam whose pass mark was wrong when people sat it. Nothing is
+     * re-marked — every answer keeps the marks it was given — only the
+     * pass/fail decision is taken again against the exam's current pass mark.
+     * The alternative is editing results in the database, which leaves no
+     * record of who changed twenty-eight people's results or why.
+     */
+    ExamRegradeResponse regrade(UserPrincipal principal, Long examId,
+                                ExamRegradeRequest request);
 
     /** The roster with results, scoped to the employees the caller may see. */
     List<ExamParticipantResponse> participants(UserPrincipal principal, Long examId);
