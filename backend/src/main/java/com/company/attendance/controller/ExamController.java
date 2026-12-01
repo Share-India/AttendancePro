@@ -3,6 +3,7 @@ package com.company.attendance.controller;
 import com.company.attendance.dto.request.exam.ExamCancelRequest;
 import com.company.attendance.dto.request.exam.ExamRegradeRequest;
 import com.company.attendance.dto.request.exam.ExamRequest;
+import com.company.attendance.dto.request.exam.ExamRescoreRequest;
 import com.company.attendance.dto.request.exam.RetakeRequest;
 import com.company.attendance.dto.response.ApiResponse;
 import com.company.attendance.dto.response.PageResponse;
@@ -11,6 +12,7 @@ import com.company.attendance.dto.response.exam.ExamParticipantResponse;
 import com.company.attendance.dto.response.exam.ExamPublishResponse;
 import com.company.attendance.dto.response.exam.ExamRegradeResponse;
 import com.company.attendance.dto.response.exam.ExamQuestionReviewResponse;
+import com.company.attendance.dto.response.exam.ExamRescoreResponse;
 import com.company.attendance.dto.response.exam.ExamResponse;
 import com.company.attendance.dto.response.exam.ExamRetakeResponse;
 import com.company.attendance.dto.response.exam.ExamSummaryResponse;
@@ -129,6 +131,23 @@ public class ExamController {
         ExamRegradeResponse result = examService.regrade(principal, id, request);
         return ResponseEntity.ok(ApiResponse.success(result,
                 result.nowPassing() + " now pass, " + result.nowFailing() + " now fail, "
+                        + result.unchanged() + " unchanged"));
+    }
+
+    @PutMapping("/{id}/rescore")
+    @PreAuthorize("hasAuthority('EXAM_MANAGE')")
+    @Operation(summary = "Re-mark a paper that was loaded at the wrong marks",
+            description = "Changes what every question is worth and marks every paper again "
+                    + "from the question bank. Nobody's answers change — only what those "
+                    + "answers are worth. Use regrade instead when only the pass mark was wrong.")
+    public ResponseEntity<ApiResponse<ExamRescoreResponse>> rescore(
+            @CurrentUser UserPrincipal principal,
+            @PathVariable Long id,
+            @Valid @RequestBody ExamRescoreRequest request) {
+        ExamRescoreResponse result = examService.rescore(principal, id, request);
+        return ResponseEntity.ok(ApiResponse.success(result,
+                "Re-marked out of " + result.totalMarks() + ": " + result.nowPassing()
+                        + " now pass, " + result.nowFailing() + " now fail, "
                         + result.unchanged() + " unchanged"));
     }
 

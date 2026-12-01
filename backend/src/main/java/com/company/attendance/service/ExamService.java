@@ -3,11 +3,13 @@ package com.company.attendance.service;
 import com.company.attendance.dto.request.exam.ExamCancelRequest;
 import com.company.attendance.dto.request.exam.ExamRegradeRequest;
 import com.company.attendance.dto.request.exam.ExamRequest;
+import com.company.attendance.dto.request.exam.ExamRescoreRequest;
 import com.company.attendance.dto.response.PageResponse;
 import com.company.attendance.dto.response.exam.ExamParticipantResponse;
 import com.company.attendance.dto.response.exam.ExamPublishResponse;
 import com.company.attendance.dto.response.exam.ExamRegradeResponse;
 import com.company.attendance.dto.response.exam.ExamQuestionReviewResponse;
+import com.company.attendance.dto.response.exam.ExamRescoreResponse;
 import com.company.attendance.dto.response.exam.ExamResponse;
 import com.company.attendance.dto.response.exam.ExamSummaryResponse;
 import com.company.attendance.dto.response.exam.MyExamResponse;
@@ -43,6 +45,17 @@ public interface ExamService {
      */
     ExamRegradeResponse regrade(UserPrincipal principal, Long examId,
                                 ExamRegradeRequest request);
+
+    /**
+     * Re-marks a paper whose questions were loaded at the wrong marks.
+     *
+     * <p>Stronger than {@link #regrade}: that one only moves the bar, this one
+     * changes what every question is worth and marks every paper again from
+     * the question bank. Nobody's answers change — only what those answers are
+     * worth — which is possible because an answer never carried its own score.
+     */
+    ExamRescoreResponse rescore(UserPrincipal principal, Long examId,
+                                ExamRescoreRequest request);
 
     /** The roster with results, scoped to the employees the caller may see. */
     List<ExamParticipantResponse> participants(UserPrincipal principal, Long examId);

@@ -67,8 +67,30 @@ public class ExamScoringService {
      * <p>Joins the caller's transaction: a candidate pressing Submit should see
      * their result written with everything else that submission touched.
      */
+    /**
+     * Marks a paper again from the question bank, leaving the submission alone.
+     *
+     * <p>For a paper whose questions were loaded at the wrong marks. Nothing
+     * about the attempt itself changes — when it was submitted, how, and which
+     * options were chosen are all untouched — but the marks those choices earn
+     * are recomputed against the questions as they now stand.
+     *
+     * <p>The answers were never trusted to carry their own score: the client
+     * submits chosen options and nothing else, and marks are derived from the
+     * bank every time. That is what makes this possible at all rather than
+     * requiring twenty-eight people to sit the paper again.
+     */
     @Transactional
-    public void score(ExamAttempt attempt, ExamSubmissionSource source, Instant at) {
+    public void rescore(ExamAttempt attempt) {
+        markPaper(attempt);
+        attemptRepository.save(attempt);
+    }
+
+    /**
+     * The marking itself: every question of the paper this candidate was
+     * dealt, against the options they chose.
+     */
+    private void markPaper(ExamAttempt attempt) {
         Exam exam = attempt.getParticipant().getExam();
         List<ExamQuestion> questions =
                 questionRepository.findPaper(attempt.getParticipant().getAssignedSet().getId());
@@ -101,6 +123,11 @@ public class ExamScoringService {
         // On marks against the stored pass mark. The percentage above is for
         // display and never decides anybody's result.
         attempt.setPassed(scorer.passed(exam, total));
+    }
+
+    @Transactional
+    public void score(ExamAttempt attempt, ExamSubmissionSource source, Instant at) {
+        markPaper(attempt);
         attempt.setSubmittedAt(at);
         attempt.setSubmissionSource(source);
         attemptRepository.save(attempt);
@@ -110,7 +137,7 @@ public class ExamScoringService {
         participantRepository.save(participant);
 
         log.info("Exam {} scored {}/{} ({}) for employee {} by {}",
-                exam.getExamCode(), total, max,
+                participant.getExam().getExamCode(), attempt.getScore(), attempt.getMaxScore(),
                 Boolean.TRUE.equals(attempt.getPassed()) ? "pass" : "fail",
                 participant.getEmployee().getId(), source);
     }

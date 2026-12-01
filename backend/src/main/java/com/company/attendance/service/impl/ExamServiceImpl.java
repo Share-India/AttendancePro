@@ -4,11 +4,13 @@ import com.company.attendance.audit.AuditLogService;
 import com.company.attendance.dto.request.exam.ExamCancelRequest;
 import com.company.attendance.dto.request.exam.ExamRegradeRequest;
 import com.company.attendance.dto.request.exam.ExamRequest;
+import com.company.attendance.dto.request.exam.ExamRescoreRequest;
 import com.company.attendance.dto.response.PageResponse;
 import com.company.attendance.dto.response.exam.ExamParticipantResponse;
 import com.company.attendance.dto.response.exam.ExamPublishResponse;
 import com.company.attendance.dto.response.exam.ExamRegradeResponse;
 import com.company.attendance.dto.response.exam.ExamQuestionReviewResponse;
+import com.company.attendance.dto.response.exam.ExamRescoreResponse;
 import com.company.attendance.dto.response.exam.ExamResponse;
 import com.company.attendance.dto.response.exam.ExamSummaryResponse;
 import com.company.attendance.dto.response.exam.MyExamResponse;
@@ -43,6 +45,7 @@ import com.company.attendance.repository.UserRepository;
 import com.company.attendance.security.AccessScopeResolver;
 import com.company.attendance.security.UserPrincipal;
 import com.company.attendance.service.ExamService;
+import com.company.attendance.service.exam.ExamScoringService;
 import com.company.attendance.service.NotificationService;
 import com.company.attendance.service.exam.ExamSets;
 import com.company.attendance.service.exam.ExamWindowService;
@@ -111,6 +114,7 @@ public class ExamServiceImpl implements ExamService {
     private final UserRepository userRepository;
     private final AccessScopeResolver accessScopeResolver;
     private final AuditLogService auditLogService;
+    private final ExamScoringService scoringService;
     private final NotificationService notificationService;
     private final ExamWindowService windowService;
 
@@ -134,6 +138,7 @@ public class ExamServiceImpl implements ExamService {
                            UserRepository userRepository,
                            AccessScopeResolver accessScopeResolver,
                            AuditLogService auditLogService,
+                           ExamScoringService scoringService,
                            NotificationService notificationService,
                            ExamWindowService windowService) {
         this.examRepository = examRepository;
@@ -149,6 +154,7 @@ public class ExamServiceImpl implements ExamService {
         this.userRepository = userRepository;
         this.accessScopeResolver = accessScopeResolver;
         this.auditLogService = auditLogService;
+        this.scoringService = scoringService;
         this.notificationService = notificationService;
         this.windowService = windowService;
     }
@@ -391,6 +397,114 @@ public class ExamServiceImpl implements ExamService {
      * first and reported together, so HR fixes the paper in one pass instead of
      * discovering the next problem after each correction.
      */
+    @Override
+    @Transactional
+    public ExamRescoreResponse rescore(UserPrincipal principal, Long examId,
+                                       ExamRescoreRequest request) {
+        Exam exam = examRepository.findById(examId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,
+                        "No such exam."));
+
+        List<ExamQuestionSet> sets = questionSetRepository.findByExamIdOrderBySetCodeAsc(examId);
+        if (sets.isEmpty()) {
+            throw new BusinessException(ErrorCode.POLICY_VIOLATION,
+                    "No paper has been loaded for " + exam.getExamCode() + ", so there is "
+                            + "nothing to re-mark.");
+        }
+
+        // Every set must come out the same, or the bar means something
+        // different depending on which paper somebody was dealt — the same
+        // rule publish already enforces.
+        long distinctCounts = sets.stream().map(ExamQuestionSet::getQuestionCount).distinct().count();
+        if (distinctCounts > 1) {
+            throw new BusinessException(ErrorCode.POLICY_VIOLATION,
+                    "The sets hold different numbers of questions, so re-marking them at the "
+                            + "same marks per question would leave them worth different totals.");
+        }
+
+        int questionCount = sets.get(0).getQuestionCount();
+        int newTotal = questionCount * request.marksPerQuestion();
+
+        if (request.passMarks() >= newTotal) {
+            throw new BusinessException(ErrorCode.POLICY_VIOLATION,
+                    "A pass mark of " + request.passMarks() + " is not below what the paper "
+                            + "would then be worth (" + newTotal + "), so nobody could pass "
+                            + "without every mark. Forty percent of " + newTotal + " is "
+                            + (newTotal * 40 / 100) + ".");
+        }
+
+        // 1. The questions themselves.
+        int remarked = 0;
+        for (ExamQuestionSet set : sets) {
+            for (ExamQuestion question : questionRepository.findPaper(set.getId())) {
+                if (question.getMarks() != request.marksPerQuestion()) {
+                    question.setMarks(request.marksPerQuestion());
+                    questionRepository.save(question);
+                    remarked++;
+                }
+            }
+            set.setTotalMarks(set.getQuestionCount() * request.marksPerQuestion());
+            questionSetRepository.save(set);
+        }
+
+        // 2. What the exam says about itself.
+        int wasTotal = exam.getTotalMarks();
+        int wasPass = exam.getPassMarks();
+        exam.setMarksPerQuestion(request.marksPerQuestion());
+        exam.setTotalMarks(newTotal);
+        exam.setPassMarks(request.passMarks());
+        examRepository.save(exam);
+
+        // 3. Every paper already sat, marked again from the bank. No answer
+        //    changes; only what each answer is worth.
+        int attempts = 0;
+        int nowPassing = 0;
+        int nowFailing = 0;
+        int unchanged = 0;
+
+        List<Long> participantIds = participantRepository.findRoster(examId).stream()
+                .map(ExamParticipant::getId)
+                .toList();
+
+        for (ExamAttempt attempt : attemptRepository.findByParticipantIdIn(participantIds)) {
+            if (attempt.getSubmittedAt() == null) {
+                continue;
+            }
+            attempts++;
+            boolean passedBefore = Boolean.TRUE.equals(attempt.getPassed());
+
+            scoringService.rescore(attempt);
+
+            boolean passedAfter = Boolean.TRUE.equals(attempt.getPassed());
+            if (passedBefore == passedAfter) {
+                unchanged++;
+            } else if (passedAfter) {
+                nowPassing++;
+            } else {
+                nowFailing++;
+            }
+        }
+
+        auditLogService.record(AuditAction.UPDATE, "Exam", exam.getId(),
+                "Re-marked " + exam.getExamCode() + " at " + request.marksPerQuestion()
+                        + " marks a question: total " + wasTotal + " -> " + newTotal
+                        + ", pass " + wasPass + " -> " + request.passMarks() + "; "
+                        + remarked + " questions re-marked, " + nowPassing + " now pass, "
+                        + nowFailing + " now fail, " + unchanged + " unchanged. Reason: "
+                        + request.reason().trim(),
+                Map.of("totalMarks", wasTotal, "passMarks", wasPass),
+                Map.of("marksPerQuestion", request.marksPerQuestion(), "totalMarks", newTotal,
+                        "passMarks", request.passMarks(), "questionsRemarked", remarked,
+                        "attempts", attempts, "nowPassing", nowPassing,
+                        "nowFailing", nowFailing, "unchanged", unchanged));
+
+        log.info("Re-marked {} at {} marks a question ({} total): {} attempts, {} now pass",
+                exam.getExamCode(), request.marksPerQuestion(), newTotal, attempts, nowPassing);
+
+        return new ExamRescoreResponse(exam.getExamCode(), request.marksPerQuestion(), newTotal,
+                request.passMarks(), remarked, attempts, nowPassing, nowFailing, unchanged);
+    }
+
     @Override
     @Transactional
     public ExamRegradeResponse regrade(UserPrincipal principal, Long examId,

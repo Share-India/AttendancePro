@@ -3,6 +3,7 @@ package com.company.attendance.integration;
 import com.company.attendance.dto.request.exam.AnswerSaveRequest;
 import com.company.attendance.dto.request.exam.ExamRegradeRequest;
 import com.company.attendance.dto.request.exam.ExamRequest;
+import com.company.attendance.dto.request.exam.ExamRescoreRequest;
 import com.company.attendance.dto.response.exam.ExamAnalyticsResponse;
 import com.company.attendance.dto.response.exam.ExamAttemptResponse;
 import com.company.attendance.dto.response.exam.ExamParticipantResponse;
@@ -765,6 +766,73 @@ class ExamFlowIT {
                 new ExamRegradeRequest(100, "Trying to set it to everything")))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("forty percent is 40");
+    }
+
+    @Test
+    @DisplayName("re-marking a paper loaded at the wrong marks rescales every score")
+    void rescoringAPaperLoadedAtTheWrongMarks() {
+        Long examId = publishedExam("PK-RESCORE", openWindow());
+
+        // Eleven of twenty right on a paper whose questions are worth 5.
+        ExamResultResponse sat = sitExam(candidates.get(0), examId, 11);
+        assertThat(sat.score()).isEqualTo(55);
+        assertThat(sat.passed()).isTrue();
+
+        // The paper should have been loaded at 2 marks a question, not 5 —
+        // the mirror image of what went wrong in production, and the arithmetic
+        // is the same either way.
+        var result = examService.rescore(hr, examId,
+                new ExamRescoreRequest(2, 16, "Questions were loaded at the wrong marks"));
+
+        assertThat(result.totalMarks()).isEqualTo(40);
+        assertThat(result.questionsRemarked()).isEqualTo(QUESTIONS_PER_SET * 3);
+        assertThat(result.attempts()).isEqualTo(1);
+
+        // Eleven right at 2 marks is 22 of 40, which is still 55% and still a
+        // pass at 16. Nobody's answers moved; only what they were worth.
+        ExamAttempt attempt = attemptRepository.findAll().stream()
+                .filter(a -> a.getSubmittedAt() != null)
+                .findFirst()
+                .orElseThrow();
+        assertThat(attempt.getScore()).isEqualTo(22);
+        assertThat(attempt.getMaxScore()).isEqualTo(40);
+        assertThat(attempt.getPercentage()).isEqualByComparingTo("55.00");
+        assertThat(attempt.getPassed()).isTrue();
+        assertThat(result.unchanged()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("re-marking moves the exam's own figures too, so publish stays consistent")
+    void rescoringUpdatesTheExamItself() {
+        Long examId = publishedExam("PK-RESCORE-EXAM", openWindow());
+        sitExam(candidates.get(0), examId, 11);
+
+        examService.rescore(hr, examId,
+                new ExamRescoreRequest(2, 16, "Loaded at the wrong marks"));
+
+        var exam = examService.get(hr, examId);
+        assertThat(exam.marksPerQuestion()).isEqualTo(2);
+        assertThat(exam.totalMarks()).isEqualTo(40);
+        assertThat(exam.passMarks()).isEqualTo(16);
+
+        // The declared total and the paper agree again, which is the check
+        // that would otherwise block it.
+        assertThat(exam.publishBlockers())
+                .noneSatisfy(blocker -> assertThat(blocker).contains("adds up to"));
+    }
+
+    @Test
+    @DisplayName("re-marking refuses a pass mark that would need every answer")
+    void rescoringRefusesAnImpossibleBar() {
+        Long examId = publishedExam("PK-RESCORE-BAR", openWindow());
+        sitExam(candidates.get(0), examId, 11);
+
+        // 20 questions at 2 is a 40-mark paper, and a pass mark of 40 is the
+        // exact mistake being corrected.
+        assertThatThrownBy(() -> examService.rescore(hr, examId,
+                new ExamRescoreRequest(2, 40, "Repeating the original mistake")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Forty percent of 40 is 16");
     }
 
     private List<ExamRequest.AudienceRule> globalAudience() {
