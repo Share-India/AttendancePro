@@ -39,6 +39,28 @@ const isoToday = (): string => new Date().toISOString().slice(0, 10);
 const toInstant = (date: string, time: string): string | null =>
   date && time ? new Date(`${date}T${time}`).toISOString() : null;
 
+/**
+ * A chosen time, read back in words.
+ *
+ * The field is a native time input, so the browser decides how to draw it: on
+ * an Indian locale it draws a twelve-hour clock with am and pm, while the
+ * value it hands back is always 24-hour. Six corrections were filed in
+ * November with an evening punch-out picked as morning — 7:15 pm entered as
+ * 07:15 — which put the punch-out hours before the punch-in and marked three
+ * people absent for days they had worked. Saying "in the morning" back to
+ * them costs a line and makes that slip visible before it is sent.
+ */
+const inWords = (value: string): string | undefined => {
+  const [hour, minute] = value.split(':').map(Number);
+  if (!Number.isInteger(hour) || !Number.isInteger(minute)) return undefined;
+  const twelve = hour % 12 === 0 ? 12 : hour % 12;
+  const clock = `${twelve}:${String(minute).padStart(2, '0')}`;
+  if (hour < 5) return `That is ${clock} at night.`;
+  if (hour < 12) return `That is ${clock} in the morning.`;
+  if (hour < 17) return `That is ${clock} in the afternoon.`;
+  return `That is ${clock} in the evening.`;
+};
+
 const timeOnly = (value: string | null): string =>
   value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
 
@@ -84,6 +106,8 @@ export const RegularizationPage = () => {
 
   const reasonType = watch('reasonType');
   const attendanceDate = watch('attendanceDate');
+  const punchInTime = watch('punchInTime');
+  const punchOutTime = watch('punchOutTime');
 
   // Which times to ask for depends on the reason. Asking for a punch-out when
   // the complaint is a missed punch-in only invites a wrong answer.
@@ -227,6 +251,7 @@ export const RegularizationPage = () => {
                     label="Punch in at"
                     type="time"
                     error={errors.punchInTime?.message}
+                    hint={punchInTime ? inWords(punchInTime) : undefined}
                     {...register('punchInTime', {
                       required: needs.punchIn ? 'Enter the time you started' : false,
                     })}
@@ -237,8 +262,12 @@ export const RegularizationPage = () => {
                     label="Punch out at"
                     type="time"
                     error={errors.punchOutTime?.message}
+                    hint={punchOutTime ? inWords(punchOutTime) : undefined}
                     {...register('punchOutTime', {
                       required: needs.punchOut ? 'Enter the time you finished' : false,
+                      validate: (value) =>
+                        !value || !punchInTime || value > punchInTime ||
+                        'You finished before you started — check am and pm.',
                     })}
                   />
                 )}

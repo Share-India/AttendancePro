@@ -406,7 +406,120 @@ class RequestFlowIT {
         assertThatThrownBy(() -> regularizationService.apply(applicant,
                 correction(yesterday, at(yesterday, 18, 30), at(yesterday, 9, 30), "WRONG_PUNCH")))
                 .isInstanceOf(BusinessException.class)
-                .satisfies(thrown -> assertThat(thrown.getMessage()).contains("must be after"));
+                .satisfies(thrown -> assertThat(thrown.getMessage()).contains("not after the punch-in"));
+    }
+
+    // -----------------------------------------------------------------
+    // The pair that is checked is the effective one
+    //
+    // Six corrections were filed and approved in November with an evening
+    // punch-out entered as morning -- 7:15 pm picked as 07:15 on a browser
+    // clock showing am/pm. Only the punch-out was on the request, so the
+    // ordering check compared it with null and passed; the punch-in it had to
+    // beat was sitting on the attendance row. Approval wrote the inverted pair,
+    // the working span floored at zero, and zero minutes classifies as ABSENT.
+    // Three people were marked absent for days they had worked, by the very
+    // request they raised to correct them.
+    // -----------------------------------------------------------------
+
+    /** A punched-in day with no punch-out: exactly what a forgotten punch-out leaves behind. */
+    private Attendance dayPunchedInAt(int hour, int minute) {
+        Attendance existing = new Attendance();
+        existing.setEmployee(employee);
+        existing.setAttendanceDate(yesterday);
+        existing.setPunchInTime(at(yesterday, hour, minute));
+        existing.setAttendanceStatus(AttendanceStatus.PUNCHED_IN);
+        return attendanceRepository.save(existing);
+    }
+
+    @Test
+    @DisplayName("a punch-out before the punch-in already on the day is refused")
+    void punchOutBeforeTheRecordedPunchInIsRefused() {
+        dayPunchedInAt(9, 30);
+
+        // 7:15 pm, picked as 07:15 am.
+        assertThatThrownBy(() -> regularizationService.apply(applicant,
+                correction(yesterday, null, at(yesterday, 7, 15), "FORGOT_PUNCH_OUT")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(thrown -> assertThat(thrown.getMessage())
+                        .contains("07:15")
+                        .contains("09:30")
+                        // The message has to name the cause, or it is one more
+                        // thing to puzzle over at the end of a long day.
+                        .contains("am and pm"));
+    }
+
+    @Test
+    @DisplayName("the same punch-out an hour later is accepted, so the guard is not blanket")
+    void aPunchOutAfterTheRecordedPunchInIsAccepted() {
+        dayPunchedInAt(9, 30);
+
+        var result = regularizationService.apply(applicant,
+                correction(yesterday, null, at(yesterday, 19, 15), "FORGOT_PUNCH_OUT"));
+
+        regularizationService.approve(approver, result.id(), null);
+
+        Attendance attendance = attendanceRepository
+                .findByEmployeeIdAndAttendanceDate(employee.getId(), yesterday).orElseThrow();
+        assertThat(attendance.getWorkingMinutes()).isEqualTo(585);
+        assertThat(attendance.getAttendanceStatus()).isEqualTo(AttendanceStatus.PRESENT);
+    }
+
+    @Test
+    @DisplayName("a punch-in after the punch-out already on the day is refused too")
+    void punchInAfterTheRecordedPunchOutIsRefused() {
+        Attendance existing = new Attendance();
+        existing.setEmployee(employee);
+        existing.setAttendanceDate(yesterday);
+        existing.setPunchInTime(at(yesterday, 9, 30));
+        existing.setPunchOutTime(at(yesterday, 18, 30));
+        existing.setAttendanceStatus(AttendanceStatus.PRESENT);
+        attendanceRepository.save(existing);
+
+        // The mirror image: only a punch-in on the request, and it lands after
+        // the punch-out that is already there.
+        assertThatThrownBy(() -> regularizationService.apply(applicant,
+                correction(yesterday, at(yesterday, 20, 0), null, "FORGOT_PUNCH_IN")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(thrown -> assertThat(thrown.getMessage()).contains("not after the punch-in"));
+    }
+
+    @Test
+    @DisplayName("approval refuses a pair the day turned inverted after the request was raised")
+    void approvalRechecksThePairAgainstTheDayAsItStandsNow() {
+        Attendance day = dayPunchedInAt(9, 30);
+
+        // Valid when raised: 09:30 in, 18:30 out.
+        var result = regularizationService.apply(applicant,
+                correction(yesterday, null, at(yesterday, 18, 30), "FORGOT_PUNCH_OUT"));
+
+        // A device punch lands afterwards and moves the punch-in past it. The
+        // request is untouched and still says 18:30.
+        day.setPunchInTime(at(yesterday, 20, 0));
+        attendanceRepository.save(day);
+
+        assertThatThrownBy(() -> regularizationService.approve(approver, result.id(), null))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(thrown -> assertThat(thrown.getMessage()).contains("marking it absent"));
+
+        // And the day was not rewritten on the way out.
+        Attendance after = attendanceRepository
+                .findByEmployeeIdAndAttendanceDate(employee.getId(), yesterday).orElseThrow();
+        assertThat(after.getPunchOutTime()).isNull();
+        assertThat(after.isRegularized()).isFalse();
+    }
+
+    @Test
+    @DisplayName("approval refuses a punch-out for a day that has no punch-in at all")
+    void approvalRefusesAPunchOutWithNothingToMeasureItFrom() {
+        // No attendance row: nothing for the punch-out to be after, so the
+        // ordering check at apply time has nothing to compare and lets it by.
+        var result = regularizationService.apply(applicant,
+                correction(yesterday, null, at(yesterday, 18, 30), "FORGOT_PUNCH_OUT"));
+
+        assertThatThrownBy(() -> regularizationService.approve(approver, result.id(), null))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(thrown -> assertThat(thrown.getMessage()).contains("no punch-in"));
     }
 
     @Test

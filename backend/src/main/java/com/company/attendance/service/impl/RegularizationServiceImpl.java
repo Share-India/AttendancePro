@@ -52,6 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
@@ -72,6 +73,9 @@ import java.util.Optional;
 public class RegularizationServiceImpl implements RegularizationService {
 
     private static final Logger log = LoggerFactory.getLogger(RegularizationServiceImpl.class);
+
+    /** Times are quoted back in the employee's own clock, which is the one they typed in. */
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
 
     private static final String PERM_APPROVE_L2 = "REGULARIZATION_APPROVE_L2";
     private static final String PERM_VIEW_ALL = "ATTENDANCE_VIEW_ALL";
@@ -161,7 +165,7 @@ public class RegularizationServiceImpl implements RegularizationService {
                     "That day has been locked for payroll and can no longer be corrected. Contact HR.");
         });
 
-        validateRequestedTimes(request, reasonType, existing);
+        validateRequestedTimes(request, reasonType, existing, DateTimeUtils.zoneOf(employee));
 
         AttendanceRegularization regularization = new AttendanceRegularization();
         regularization.setRequestNumber(nextRequestNumber(date));
@@ -259,6 +263,27 @@ public class RegularizationServiceImpl implements RegularizationService {
         WorkMode workMode = regularization.getRequestedWorkMode() != null
                 ? regularization.getRequestedWorkMode()
                 : attendance.getWorkMode();
+
+        // Checked again here, and not only at apply time, for two reasons: the
+        // day can move between the two -- a late device punch landing after the
+        // request was raised -- and every correction filed before this guard
+        // existed is still sitting in the queue unvalidated. An approval that
+        // writes an inverted pair produces a day with zero working minutes,
+        // which reads as ABSENT on the calendar and costs a day's pay on the
+        // salary sheet. Refusing is the only honest outcome: the approver is
+        // told what the day would become, and the employee re-raises it.
+        if (punchIn == null && punchOut != null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                    "That day has no punch-in, so a punch-out on its own cannot be applied to it. "
+                            + "Reject this and ask for a punch-in time as well.");
+        }
+        if (punchIn != null && punchOut != null && !punchOut.isAfter(punchIn)) {
+            throw new BusinessException(ErrorCode.INVALID_DATE_RANGE,
+                    "Approving this would set the punch-out to " + localTime(punchOut, zone)
+                            + " against a punch-in of " + localTime(punchIn, zone)
+                            + ", leaving the day with no working time at all and marking it absent. "
+                            + "Reject it and ask for the right times -- am and pm are the usual cause.");
+        }
 
         attendance.setShift(shift);
         attendance.setPunchInTime(punchIn);
@@ -440,6 +465,10 @@ public class RegularizationServiceImpl implements RegularizationService {
      * Corrections have a window. Without one, a year-old day could be rewritten
      * long after payroll closed on it.
      */
+    private String localTime(Instant instant, ZoneId zone) {
+        return CLOCK.format(instant.atZone(zone));
+    }
+
     private void validateWindow(LocalDate date, AttendancePolicy policy) {
         LocalDate today = LocalDate.now();
 
@@ -472,9 +501,28 @@ public class RegularizationServiceImpl implements RegularizationService {
      * Checks the request actually changes something, and that the times make
      * sense together.
      */
+    /**
+     * The times a correction asks for, checked against the day they land on.
+     *
+     * <p><strong>The pair is the effective one, not the requested one.</strong>
+     * A forgotten punch-out sends a punch-out and nothing else, so comparing
+     * only the two values on the request compares one value with null and
+     * passes. The punch-in it has to be after is the one already on the
+     * attendance row, and that is what this reads.
+     *
+     * <p>Getting this wrong is not theoretical. Six corrections were filed and
+     * approved in November with an evening punch-out entered as morning — the
+     * browser's clock renders am/pm on an Indian locale and 7:15 pm was picked
+     * as 07:15. The resulting pair put the punch-out hours before the
+     * punch-in, {@code calculateWorkingMinutes} floored the negative span at
+     * zero, and zero minutes falls through every band to ABSENT. Three people
+     * were marked absent for days they had worked, by a correction they raised
+     * to fix the opposite problem.
+     */
     private void validateRequestedTimes(RegularizationApplyRequest request,
                                         RegularizationReason reasonType,
-                                        Optional<Attendance> existing) {
+                                        Optional<Attendance> existing,
+                                        ZoneId zone) {
         Instant in = request.requestedPunchInTime();
         Instant out = request.requestedPunchOutTime();
 
@@ -482,9 +530,22 @@ public class RegularizationServiceImpl implements RegularizationService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR,
                     "Give at least a punch-in or a punch-out time to correct.");
         }
-        if (in != null && out != null && !out.isAfter(in)) {
+
+        // What the day would hold if this were approved: the times given here,
+        // and whatever is already recorded wherever nothing is given.
+        Instant effectiveIn = in != null ? in
+                : existing.map(Attendance::getPunchInTime).orElse(null);
+        Instant effectiveOut = out != null ? out
+                : existing.map(Attendance::getPunchOutTime).orElse(null);
+
+        if (effectiveIn != null && effectiveOut != null && !effectiveOut.isAfter(effectiveIn)) {
+            String inWhere = in != null ? "you have asked for" : "already recorded for that day";
+            String outWhere = out != null ? "you have asked for" : "already recorded for that day";
             throw new BusinessException(ErrorCode.INVALID_DATE_RANGE,
-                    "The punch-out time must be after the punch-in time.");
+                    "The punch-out " + outWhere + " is " + localTime(effectiveOut, zone)
+                            + ", which is not after the punch-in " + inWhere + " ("
+                            + localTime(effectiveIn, zone) + "). If you meant the evening, "
+                            + "check am and pm on the clock before sending it.");
         }
         if (in != null && in.isAfter(Instant.now())) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR,

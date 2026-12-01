@@ -6,6 +6,8 @@ import com.company.attendance.enums.AttendanceStatus;
 import com.company.attendance.enums.DayType;
 import com.company.attendance.enums.WorkMode;
 import com.company.attendance.util.DateTimeUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -25,6 +27,8 @@ import java.time.ZoneId;
  */
 @Service
 public class AttendanceCalculationService {
+
+    private static final Logger log = LoggerFactory.getLogger(AttendanceCalculationService.class);
 
     /**
      * The computed shape of one day.
@@ -93,6 +97,15 @@ public class AttendanceCalculationService {
             return 0;
         }
         int gross = DateTimeUtils.minutesBetween(punchInTime, punchOutTime);
+        if (gross < 0) {
+            // Floored below, which is right -- a day cannot be worked for a
+            // negative number of minutes. But zero minutes falls through every
+            // band in classifyStatus to ABSENT, so an inverted pair quietly
+            // becomes a day's lost pay. Callers are supposed to refuse the pair
+            // before it reaches here; this says so out loud when one does not.
+            log.warn("Punch-out {} is before punch-in {}: the day is being valued at zero minutes.",
+                    punchOutTime, punchInTime);
+        }
         return Math.max(0, gross - Math.max(0, deductibleBreakMinutes));
     }
 
