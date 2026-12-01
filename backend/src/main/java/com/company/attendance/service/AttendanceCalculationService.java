@@ -96,16 +96,18 @@ public class AttendanceCalculationService {
         if (punchInTime == null || punchOutTime == null) {
             return 0;
         }
-        int gross = DateTimeUtils.minutesBetween(punchInTime, punchOutTime);
-        if (gross < 0) {
-            // Floored below, which is right -- a day cannot be worked for a
-            // negative number of minutes. But zero minutes falls through every
-            // band in classifyStatus to ABSENT, so an inverted pair quietly
-            // becomes a day's lost pay. Callers are supposed to refuse the pair
-            // before it reaches here; this says so out loud when one does not.
+        if (punchOutTime.isBefore(punchInTime)) {
+            // Tested on the instants, not on the result: minutesBetween already
+            // returns 0 for an inverted pair, so by the time it has an answer
+            // the inversion is indistinguishable from a day somebody punched
+            // out the same minute they punched in. Zero minutes falls through
+            // every band in determineStatus to ABSENT, which is how six
+            // corrections in November turned worked days into lost pay.
+            // Callers are supposed to refuse the pair before it gets here.
             log.warn("Punch-out {} is before punch-in {}: the day is being valued at zero minutes.",
                     punchOutTime, punchInTime);
         }
+        int gross = DateTimeUtils.minutesBetween(punchInTime, punchOutTime);
         return Math.max(0, gross - Math.max(0, deductibleBreakMinutes));
     }
 
