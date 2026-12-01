@@ -95,6 +95,23 @@ public class LeaveType extends BaseEntity {
     @Column(name = "allow_negative_balance", nullable = false)
     private boolean allowNegativeBalance = false;
 
+    /**
+     * Whether a request may exceed the balance, with the excess as loss of pay.
+     *
+     * <p>Not the same as {@link #allowNegativeBalance}, and the difference is
+     * the whole point. A negative balance is a loan: it goes to -2 and next
+     * month's accrual quietly repays it, so the days end up paid after all.
+     * This is a dock: the balance stops at zero and the excess is not paid,
+     * now or later.
+     *
+     * <p>Applying for five days with three in hand is better for everybody
+     * than applying for three and being absent for two — the absence costs
+     * the same under V32's rules, but nobody approved it and nothing records
+     * why.
+     */
+    @Column(name = "allow_unpaid_overflow", nullable = false)
+    private boolean allowUnpaidOverflow = false;
+
     /** Above this many days, HR approves as well as the manager. */
     @Column(name = "hr_approval_threshold_days", precision = 5, scale = 2)
     private BigDecimal hrApprovalThresholdDays;

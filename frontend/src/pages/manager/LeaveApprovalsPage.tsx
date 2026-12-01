@@ -75,7 +75,10 @@ export const LeaveApprovalsPage = () => {
       key: 'days',
       header: 'Days',
       className: 'tabular-nums',
-      render: (row) => `${Number(row.totalDays)}`,
+      render: (row) =>
+        Number(row.unpaidDays ?? 0) > 0
+          ? `${Number(row.totalDays)} (${Number(row.unpaidDays)} unpaid)`
+          : `${Number(row.totalDays)}`,
     },
     {
       key: 'level',
@@ -187,6 +190,15 @@ export const LeaveApprovalsPage = () => {
                 <dt className="text-body-sm text-on-surface-variant">Charged</dt>
                 <dd className="text-body-md tabular-nums text-on-surface">
                   {Number(selected.totalDays)} of {selected.calendarDays} calendar days
+                  {/* The approver is signing off somebody's pay being docked,
+                      so it is said here rather than left to be discovered on
+                      a payslip. */}
+                  {Number(selected.unpaidDays ?? 0) > 0 && (
+                    <span className="block text-body-sm text-warning">
+                      {Number(selected.paidDays)} paid, {Number(selected.unpaidDays)} unpaid —
+                      beyond the balance
+                    </span>
+                  )}
                 </dd>
               </div>
               <div className="sm:col-span-2">

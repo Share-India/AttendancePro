@@ -77,7 +77,10 @@ export const MyLeavesPage = () => {
       key: 'days',
       header: 'Charged',
       className: 'tabular-nums whitespace-nowrap',
-      render: (row) => `${Number(row.totalDays)}`,
+      render: (row) =>
+        Number(row.unpaidDays ?? 0) > 0
+          ? `${Number(row.totalDays)} (${Number(row.unpaidDays)} unpaid)`
+          : `${Number(row.totalDays)}`,
     },
     {
       key: 'approver',

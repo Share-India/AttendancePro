@@ -22,6 +22,10 @@ public record LeaveRequestResponse(
         String fromDayPortion,
         String toDayPortion,
         BigDecimal totalDays,
+        /** Of totalDays, what the leave balance covered. */
+        BigDecimal paidDays,
+        /** The rest: approved, taken, and not paid for. */
+        BigDecimal unpaidDays,
         /** Calendar days spanned, which may exceed the days charged. */
         int calendarDays,
 

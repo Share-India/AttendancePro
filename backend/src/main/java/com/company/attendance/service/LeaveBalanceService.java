@@ -276,8 +276,17 @@ public class LeaveBalanceService {
      * the same available figure, both pass, and the second only fail on commit
      * — after the employee had been told it worked.
      */
+    /**
+     * How a request was split between the balance and the employee's pay.
+     *
+     * @param paidDays   what the balance was moved by
+     * @param unpaidDays what is approved, taken, and not paid for
+     */
+    public record Reservation(BigDecimal paidDays, BigDecimal unpaidDays) {
+    }
+
     @Transactional
-    public LeaveBalance reserve(Employee employee, LeaveType leaveType, short leaveYear, BigDecimal days) {
+    public Reservation reserve(Employee employee, LeaveType leaveType, short leaveYear, BigDecimal days) {
         getOrCreate(employee, leaveType, leaveYear);
 
         LeaveBalance balance = leaveBalanceRepository
@@ -287,25 +296,42 @@ public class LeaveBalanceService {
 
         BigDecimal available = balance.getAvailableDays();
 
-        if (!leaveType.isAllowNegativeBalance() && available.compareTo(days) < 0) {
-            throw new BusinessException(ErrorCode.LEAVE_BALANCE_INSUFFICIENT,
-                    "You have " + strip(available) + " day(s) of " + leaveType.getName()
-                            + " available, and this request needs " + strip(days) + ".",
-                    Map.of("leaveType", leaveType.getName(),
-                            "requestedDays", days,
-                            "availableDays", available,
-                            "shortfallDays", days.subtract(available)));
+        // Three outcomes, not two. Covered in full, overdrawn onto the
+        // employee's own pay, or refused.
+        BigDecimal toReserve = days;
+
+        if (available.compareTo(days) < 0) {
+            if (leaveType.isAllowUnpaidOverflow()) {
+                // Reserve only what is there. The rest is approved, taken and
+                // not paid for -- never a negative balance, which would be a
+                // loan that next month's accrual repays.
+                toReserve = available.max(BigDecimal.ZERO);
+            } else if (!leaveType.isAllowNegativeBalance()) {
+                throw new BusinessException(ErrorCode.LEAVE_BALANCE_INSUFFICIENT,
+                        "You have " + strip(available) + " day(s) of " + leaveType.getName()
+                                + " available, and this request needs " + strip(days) + ".",
+                        Map.of("leaveType", leaveType.getName(),
+                                "requestedDays", days,
+                                "availableDays", available,
+                                "shortfallDays", days.subtract(available)));
+            }
         }
 
         BigDecimal before = balance.getPendingDays();
-        balance.reserve(days);
+        balance.reserve(toReserve);
         LeaveBalance saved = leaveBalanceRepository.save(balance);
+        BigDecimal unpaid = days.subtract(toReserve).max(BigDecimal.ZERO);
 
         auditLogService.record(AuditAction.UPDATE, "LeaveBalance", saved.getId(),
-                "Reserved " + strip(days) + " day(s) of " + leaveType.getCode(),
+                "Reserved " + strip(toReserve) + " day(s) of " + leaveType.getCode()
+                        + (toReserve.compareTo(days) < 0
+                                ? " of " + strip(days) + " applied for; "
+                                        + strip(days.subtract(toReserve))
+                                        + " beyond the balance and unpaid"
+                                : ""),
                 Map.of("pendingDays", before), Map.of("pendingDays", saved.getPendingDays()));
 
-        return saved;
+        return new Reservation(toReserve, unpaid);
     }
 
     /** Releases a reservation without consuming it: rejection or withdrawal. */

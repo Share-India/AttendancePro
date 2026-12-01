@@ -16,6 +16,8 @@ export interface LeaveTypeOption {
   applicableGender: string;
   countsHolidaysWeeklyOffs: boolean;
   allowNegativeBalance: boolean;
+  /** Whether a request may exceed the balance, the excess being loss of pay. */
+  allowUnpaidOverflow: boolean;
   hrApprovalThresholdDays: number | null;
   active: boolean;
 }
@@ -71,6 +73,10 @@ export interface LeaveRequest {
   fromDayPortion: string;
   toDayPortion: string;
   totalDays: number;
+  /** Of totalDays, what the leave balance covered. */
+  paidDays: number | null;
+  /** The rest: approved, taken, and not paid for. */
+  unpaidDays: number | null;
   calendarDays: number;
   reason: string;
   attachmentUrl: string | null;

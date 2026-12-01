@@ -139,6 +139,14 @@ export const ApplyLeavePage = () => {
           </Alert>
         )}
 
+        {Number(result.request.unpaidDays ?? 0) > 0 && (
+          <Alert variant="warning" title="Part of this is unpaid" className="mb-lg">
+            Your balance covered {result.request.paidDays} of {result.request.totalDays} day
+            {Number(result.request.totalDays) === 1 ? '' : 's'}. The remaining{' '}
+            {result.request.unpaidDays} will be approved as leave but not paid.
+          </Alert>
+        )}
+
         <div className="card mb-lg p-lg">
           <dl className="grid gap-md sm:grid-cols-2">
             <div>
@@ -253,6 +261,18 @@ export const ApplyLeavePage = () => {
             {selectedType.countsHolidaysWeeklyOffs
               ? ' Holidays and weekly offs inside the range are charged.'
               : ' Holidays and weekly offs inside the range are not charged.'}
+            {/* Said before they commit, not after. The exact chargeable count
+                depends on holidays, weekly offs and the sandwich rule, so the
+                rule is stated rather than a number promised. */}
+            {selectedType.allowUnpaidOverflow && (
+              <>
+                {' '}
+                You can apply for more than this. Anything beyond your{' '}
+                {Number(selectedBalance.availableDays)} day
+                {Number(selectedBalance.availableDays) === 1 ? '' : 's'} is approved as leave
+                but not paid.
+              </>
+            )}
           </Alert>
         )}
 

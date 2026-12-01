@@ -61,6 +61,22 @@ public class LeaveRequest extends BaseEntity {
     @Column(name = "total_days", nullable = false, precision = 5, scale = 2)
     private BigDecimal totalDays;
 
+    /**
+     * What the balance was actually moved by, of {@link #totalDays}.
+     *
+     * <p>A record of the decision rather than an input to payroll: the salary
+     * sheet works the split out again when it runs, because it replays the
+     * month and knows what the balance held on each date. The two can
+     * legitimately differ — apply in November for December and a month of
+     * accrual lands in between.
+     */
+    @Column(name = "paid_days", precision = 5, scale = 2)
+    private BigDecimal paidDays;
+
+    /** The rest of {@link #totalDays}: approved, taken, and not paid for. */
+    @Column(name = "unpaid_days", precision = 5, scale = 2)
+    private BigDecimal unpaidDays;
+
     @Column(name = "reason", nullable = false, length = 1000)
     private String reason;
 

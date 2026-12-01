@@ -183,9 +183,15 @@ public class LeaveServiceImpl implements LeaveService {
         expansion.days().forEach(day -> day.setLeaveRequest(saved));
         leaveRequestDayRepository.saveAll(expansion.days());
 
-        // Reserve before routing: if the balance is short, nothing should have
-        // been created at all, and the transaction rolls the request back too.
-        leaveBalanceService.reserve(employee, leaveType, leaveYear, expansion.deductibleDays());
+        // Reserve before routing: if the balance is short and the type does not
+        // allow overdrawing, nothing should have been created at all, and the
+        // transaction rolls the request back too. Where it does allow it, the
+        // balance moves by what it can cover and the rest comes back as days
+        // the employee will not be paid for.
+        var reservation = leaveBalanceService.reserve(
+                employee, leaveType, leaveYear, expansion.deductibleDays());
+        saved.setPaidDays(reservation.paidDays());
+        saved.setUnpaidDays(reservation.unpaidDays());
 
         approvalChainService.buildChain(saved)
                 .ifPresent(saved::setCurrentApproverEmployeeId);
@@ -197,6 +203,8 @@ public class LeaveServiceImpl implements LeaveService {
                 null,
                 Map.of("requestNumber", saved.getRequestNumber(),
                         "totalDays", expansion.deductibleDays(),
+                        "paidDays", reservation.paidDays(),
+                        "unpaidDays", reservation.unpaidDays(),
                         "status", saved.getStatus().name()));
 
         BigDecimal remaining = leaveBalanceService.getBalances(employee, leaveYear).stream()
@@ -265,7 +273,7 @@ public class LeaveServiceImpl implements LeaveService {
         leaveRequestRepository.save(request);
 
         leaveBalanceService.consume(
-                request.getEmployee(), request.getLeaveType(), leaveYear, request.getTotalDays());
+                request.getEmployee(), request.getLeaveType(), leaveYear, balanceDays(request));
 
         markAttendance(request);
 
@@ -351,7 +359,7 @@ public class LeaveServiceImpl implements LeaveService {
 
         short leaveYear = leaveBalanceService.resolveLeaveYear(request.getFromDate());
         leaveBalanceService.release(request.getEmployee(), request.getLeaveType(),
-                leaveYear, request.getTotalDays(), "request rejected");
+                leaveYear, balanceDays(request), "request rejected");
 
         auditLogService.record(AuditAction.REJECT, "LeaveRequest", request.getId(),
                 "Rejected " + request.getRequestNumber() + ": " + comments,
@@ -386,7 +394,7 @@ public class LeaveServiceImpl implements LeaveService {
 
         short leaveYear = leaveBalanceService.resolveLeaveYear(leaveRequest.getFromDate());
         leaveBalanceService.release(leaveRequest.getEmployee(), leaveRequest.getLeaveType(),
-                leaveYear, leaveRequest.getTotalDays(), "withdrawn by employee");
+                leaveYear, balanceDays(leaveRequest), "withdrawn by employee");
 
         auditLogService.record(AuditAction.CANCEL, "LeaveRequest", leaveRequest.getId(),
                 "Withdrew " + leaveRequest.getRequestNumber());
@@ -431,9 +439,23 @@ public class LeaveServiceImpl implements LeaveService {
         List<LeaveRequestDay> refundable = leaveRequestDayRepository
                 .findDeductibleFrom(leaveRequest.getId(), today);
 
-        BigDecimal refundDays = refundable.stream()
+        BigDecimal refundableDays = refundable.stream()
                 .map(LeaveRequestDay::getDeductibleDays)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        // Only days the balance was actually charged for can come back to it.
+        // A request that overdrew consumed just its paid portion, and the
+        // balance is charged in date order, so the unpaid days are the last
+        // ones. Cancelling only those refunds nothing; cancelling into the
+        // paid days refunds the overlap. Refunding every cancelled day would
+        // credit leave that was never taken from the balance in the first
+        // place, and the employee would end the month better off for having
+        // overdrawn.
+        BigDecimal alreadyPassed = leaveRequest.getTotalDays().subtract(refundableDays);
+        BigDecimal refundDays = balanceDays(leaveRequest)
+                .subtract(alreadyPassed)
+                .max(BigDecimal.ZERO)
+                .min(refundableDays);
 
         leaveRequest.setStatus(RequestStatus.CANCELLED);
         leaveRequest.setCancelledAt(Instant.now());
@@ -722,6 +744,18 @@ public class LeaveServiceImpl implements LeaveService {
     // Mapping
     // -----------------------------------------------------------------
 
+    /**
+     * What the balance was moved by, which is not always what was applied for.
+     *
+     * <p>A request that overdrew reserved only the days the balance could
+     * cover; releasing or consuming the full total would hand back days that
+     * were never taken and leave the ledger richer than it should be. Null
+     * for requests raised before V36, which could not overdraw at all.
+     */
+    private BigDecimal balanceDays(LeaveRequest request) {
+        return request.getPaidDays() != null ? request.getPaidDays() : request.getTotalDays();
+    }
+
     private LeaveTypeResponse toTypeResponse(LeaveType type) {
         return new LeaveTypeResponse(
                 type.getId(), type.getCode(), type.getName(), type.getDescription(),
@@ -730,7 +764,8 @@ public class LeaveServiceImpl implements LeaveService {
                 type.getMaxConsecutiveDays(), type.isExemptFromNotice(), type.isAllowBackdated(),
                 earliestApplicableDate(type),
                 type.getApplicableGender(), type.isCountsHolidaysWeeklyOffs(),
-                type.isAllowNegativeBalance(), type.getHrApprovalThresholdDays(), type.isActive());
+                type.isAllowNegativeBalance(), type.isAllowUnpaidOverflow(),
+                type.getHrApprovalThresholdDays(), type.isActive());
     }
 
     /**
@@ -788,6 +823,8 @@ public class LeaveServiceImpl implements LeaveService {
                 request.getFromDayPortion().name(),
                 request.getToDayPortion().name(),
                 request.getTotalDays(),
+                request.getPaidDays(),
+                request.getUnpaidDays(),
                 (int) ChronoUnit.DAYS.between(request.getFromDate(), request.getToDate()) + 1,
                 request.getReason(),
                 request.getAttachmentUrl(),

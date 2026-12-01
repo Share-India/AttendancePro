@@ -21,6 +21,8 @@ public record LeaveTypeResponse(
         /** Whether holidays inside the range are charged. Shown so the count is explainable. */
         boolean countsHolidaysWeeklyOffs,
         boolean allowNegativeBalance,
+        /** Whether a request may exceed the balance, the excess being loss of pay. */
+        boolean allowUnpaidOverflow,
         BigDecimal hrApprovalThresholdDays,
         boolean active
 ) {
