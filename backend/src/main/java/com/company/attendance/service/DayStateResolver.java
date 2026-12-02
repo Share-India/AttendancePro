@@ -71,10 +71,30 @@ public class DayStateResolver {
     }
 
     /**
-     * Classifies a whole population for one date in a fixed number of queries.
+     * Classifies a whole population for one date in a fixed number of queries,
+     * as the day stood at this moment.
      */
     @Transactional(readOnly = true)
     public List<MemberDay> resolveDays(List<Employee> population, LocalDate date) {
+        return resolveDays(population, date, Instant.now());
+    }
+
+    /**
+     * The same, as of a given moment.
+     *
+     * <p>The moment is a parameter because one of the two callers has one. The
+     * reminder sweep is handed the instant it is sweeping for -- the scheduler
+     * passes the real clock, the tests pass 10:05 -- and that instant decides
+     * whether somebody with no punch is <em>not yet in</em> or <em>absent</em>.
+     * This used to read the clock itself and ignore what it was given, so a
+     * simulated morning was classified against the actual afternoon: the early
+     * shift came back ABSENT, which the sweep correctly refuses to chase, and
+     * the reminder for the one person it was meant to reach was never sent.
+     * In production the two agreed, so the fault showed up only as a test that
+     * failed between half past five and half past six in the evening.
+     */
+    @Transactional(readOnly = true)
+    public List<MemberDay> resolveDays(List<Employee> population, LocalDate date, Instant asOf) {
         if (population.isEmpty()) {
             return List.of();
         }
@@ -98,7 +118,6 @@ public class DayStateResolver {
 
         Map<Long, Shift> shifts = shiftsFor(population, date);
 
-        Instant now = Instant.now();
         List<MemberDay> result = new ArrayList<>(population.size());
 
         for (Employee employee : population) {
@@ -110,7 +129,7 @@ public class DayStateResolver {
             LeaveRequestDay leaveDay = leave.get(employee.getId());
             DayType dayType = dayTypes.getOrDefault(employee.getId(), DayType.WORKING);
 
-            DayState state = classify(employee, date, now, dayType, row, leaveDay,
+            DayState state = classify(employee, date, asOf, dayType, row, leaveDay,
                     wfhApproved.contains(employee.getId()), shift);
 
             result.add(new MemberDay(employee, date, state, row, shift, leaveDay));

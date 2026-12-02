@@ -117,7 +117,12 @@ public class PunchInReminderService {
         // that would need to become per-office, not those.
         LocalDate today = DateTimeUtils.localDate(now, DateTimeUtils.FALLBACK_ZONE);
 
-        List<DayStateResolver.MemberDay> days = dayStateResolver.resolveDays(population, today);
+        // The instant, not just the date: the classifier decides "not yet in"
+        // against "absent" by whether the shift has ended, and a sweep that
+        // handed over only the date would have that decided against a clock
+        // it is not sweeping for.
+        List<DayStateResolver.MemberDay> days =
+                dayStateResolver.resolveDays(population, today, now);
 
         int due = 0;
         int reminded = 0;

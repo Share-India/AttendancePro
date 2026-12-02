@@ -321,6 +321,23 @@ class PunchInReminderIT {
     }
 
     @Test
+    @DisplayName("the sweep is classified against the moment it sweeps for, not the wall clock")
+    void theSweepIsClassifiedAgainstItsOwnInstant() {
+        // The sweep hands the classifier an instant. If that is ignored and
+        // the clock is read instead, the two agree in production -- the
+        // scheduler passes the real time -- and disagree everywhere else: a
+        // sweep for 10:05 run at six in the evening finds the early shift
+        // already over and reports ABSENT, which is never chased. The bug was
+        // a reminder that silently stopped being sent, visible only as a test
+        // that failed for one hour a day.
+        Employee person = employed("S9016", early);
+
+        // Both ends of the early shift's day, asked for after it has ended.
+        assertThat(reminderService.sweep(at(8, 45)).reminded()).isZero();
+        assertThat(reminderService.sweep(at(10, 5)).reminded()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("a second sweep does not send a second reminder")
     void remindedOnlyOnce() {
         // The sweep runs every few minutes and the condition it looks for
