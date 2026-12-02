@@ -1,8 +1,9 @@
 import { Icon } from '../../components/common/Icon';
 import type { Regularization } from '../../types/request';
+import { formatTime } from '../../utils/date';
 
 const timeOnly = (value: string | null): string =>
-  value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
+  formatTime(value);
 
 /**
  * What the correction actually changes, one line per punch.

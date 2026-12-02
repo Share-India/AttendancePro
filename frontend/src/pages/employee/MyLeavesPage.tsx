@@ -9,6 +9,7 @@ import { DataTable, type Column } from '../../components/table/DataTable';
 import { leaveApi } from '../../features/leave/leaveApi';
 import { ApiError } from '../../types/api';
 import { LEAVE_STATUS_TONE, type LeaveRequest } from '../../types/leave';
+import { formatDate, formatDateRange } from '../../utils/date';
 
 const STATUSES = ['', 'PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CANCELLED'];
 
@@ -57,13 +58,7 @@ export const MyLeavesPage = () => {
       render: (row) => (
         <div>
           <p className="tabular-nums text-on-surface">
-            {new Date(row.fromDate).toLocaleDateString(undefined, { day: '2-digit', month: 'short' })}
-            {row.fromDate !== row.toDate && (
-              <>
-                {' – '}
-                {new Date(row.toDate).toLocaleDateString(undefined, { day: '2-digit', month: 'short' })}
-              </>
-            )}
+            {formatDateRange(row.fromDate, row.toDate)}
           </p>
           {row.totalDays !== row.calendarDays && (
             <p className="text-body-sm text-on-surface-variant">
@@ -92,7 +87,7 @@ export const MyLeavesPage = () => {
       key: 'applied',
       header: 'Applied',
       className: 'tabular-nums whitespace-nowrap',
-      render: (row) => new Date(row.appliedAt).toLocaleDateString(),
+      render: (row) => formatDate(row.appliedAt),
     },
     {
       key: 'status',

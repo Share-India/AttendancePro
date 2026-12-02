@@ -13,6 +13,7 @@ import { useAuth } from '../../features/auth/useAuth';
 import { examApi } from '../../features/exam/examApi';
 import { PERMISSIONS } from '../../constants/permissions';
 import { ApiError } from '../../types/api';
+import { formatDateTimeWithWeekday } from '../../utils/date';
 import {
   EXAM_STATUS_LABEL,
   EXAM_STATUS_TONE,
@@ -25,14 +26,7 @@ import {
 
 type Tab = 'upload' | 'questions' | 'roster' | 'analysis';
 
-const whenLabel = (iso: string): string =>
-  new Date(iso).toLocaleString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+const whenLabel = (iso: string): string => formatDateTimeWithWeekday(iso);
 
 /**
  * A rate, or a dash.

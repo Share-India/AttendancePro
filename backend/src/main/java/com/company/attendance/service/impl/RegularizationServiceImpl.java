@@ -59,6 +59,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import com.company.attendance.util.DisplayDates;
 
 /**
  * Attendance correction.
@@ -153,7 +154,7 @@ public class RegularizationServiceImpl implements RegularizationService {
 
         regularizationRepository.findPendingForDate(employee.getId(), date).ifPresent(existing -> {
             throw new BusinessException(ErrorCode.DUPLICATE_REGULARIZATION,
-                    "You already have a request awaiting a decision for " + date
+                    "You already have a request awaiting a decision for " + DisplayDates.of(date)
                             + " (" + existing.getRequestNumber() + ").");
         });
 
@@ -207,7 +208,7 @@ public class RegularizationServiceImpl implements RegularizationService {
         regularizationRepository.save(saved);
 
         auditLogService.record(AuditAction.CREATE, "AttendanceRegularization", saved.getId(),
-                "Requested correction for " + date + " (" + reasonType + ")",
+                "Requested correction for " + DisplayDates.of(date) + " (" + reasonType + ")",
                 null, Map.of("requestNumber", saved.getRequestNumber(), "date", date.toString()));
 
         RegularizationResponse response = toResponse(saved, principal);
@@ -231,7 +232,8 @@ public class RegularizationServiceImpl implements RegularizationService {
 
         Shift shift = shiftResolutionService.resolve(employee, date)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NO_SHIFT_ASSIGNED,
-                        "No shift was assigned on " + date + ", so the day cannot be recomputed."));
+                        "No shift was assigned on " + DisplayDates.of(date)
+                                + ", so the day cannot be recomputed."));
 
         AttendancePolicy policy = policyResolutionService.resolveAttendancePolicy(employee, date);
         DayType dayType = calendarService.resolveDayType(employee, date);
@@ -337,7 +339,7 @@ public class RegularizationServiceImpl implements RegularizationService {
         approvalRepository.save(level);
 
         auditLogService.record(AuditAction.APPROVE, "AttendanceRegularization", regularization.getId(),
-                "Approved correction of " + date + " for " + employee.getEmployeeCode(),
+                "Approved correction of " + DisplayDates.of(date) + " for " + employee.getEmployeeCode(),
                 before, snapshot(savedAttendance));
 
         RegularizationResponse response = toResponse(regularization, principal);
@@ -481,7 +483,8 @@ public class RegularizationServiceImpl implements RegularizationService {
         if (age > policy.getRegularizationWindowDays()) {
             throw new BusinessException(ErrorCode.POLICY_VIOLATION,
                     "Corrections can be raised within " + policy.getRegularizationWindowDays()
-                            + " day(s). " + date + " is " + age + " days ago — ask HR to adjust it.");
+                            + " day(s). " + DisplayDates.of(date) + " is " + age
+                            + " days ago — ask HR to adjust it.");
         }
     }
 

@@ -11,6 +11,7 @@ import { PERMISSIONS } from '../../constants/permissions';
 import { PunchChange } from '../../features/request/PunchChange';
 import { regularizationApi, wfhApi } from '../../features/request/requestApi';
 import { ApiError } from '../../types/api';
+import { formatDate, formatDateWithShortWeekday, formatTime } from '../../utils/date';
 import {
   REGULARIZATION_REASONS,
   WORK_LOCATIONS,
@@ -21,7 +22,7 @@ import {
 type Tab = 'corrections' | 'wfh';
 
 const timeOnly = (value: string | null): string =>
-  value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
+  formatTime(value);
 
 const EmployeeCell = ({ name, code }: { name: string; code: string }) => (
   <div className="flex items-center gap-sm">
@@ -123,7 +124,7 @@ export const RequestApprovalsPage = () => {
       className: 'whitespace-nowrap tabular-nums',
       render: (row) => (
         <div>
-          <p className="text-on-surface">{new Date(row.attendanceDate).toLocaleDateString()}</p>
+          <p className="text-on-surface">{formatDate(row.attendanceDate)}</p>
           <p className="text-body-sm text-on-surface-variant">{row.dayOfWeek}</p>
         </div>
       ),
@@ -145,7 +146,7 @@ export const RequestApprovalsPage = () => {
       key: 'applied',
       header: 'Waiting since',
       className: 'whitespace-nowrap tabular-nums',
-      render: (row) => new Date(row.appliedAt).toLocaleDateString(),
+      render: (row) => formatDate(row.appliedAt),
     },
   ];
 
@@ -161,8 +162,8 @@ export const RequestApprovalsPage = () => {
       className: 'whitespace-nowrap tabular-nums',
       render: (row) =>
         row.fromDate === row.toDate
-          ? new Date(row.fromDate).toLocaleDateString()
-          : `${new Date(row.fromDate).toLocaleDateString()} – ${new Date(row.toDate).toLocaleDateString()}`,
+          ? formatDate(row.fromDate)
+          : `${formatDate(row.fromDate)} – ${formatDate(row.toDate)}`,
     },
     {
       key: 'count',
@@ -185,7 +186,7 @@ export const RequestApprovalsPage = () => {
       key: 'applied',
       header: 'Waiting since',
       className: 'whitespace-nowrap tabular-nums',
-      render: (row) => new Date(row.appliedAt).toLocaleDateString(),
+      render: (row) => formatDate(row.appliedAt),
     },
   ];
 
@@ -402,7 +403,7 @@ export const RequestApprovalsPage = () => {
               <div>
                 <dt className="text-body-sm text-on-surface-variant">Date</dt>
                 <dd className="text-body-md text-on-surface">
-                  {new Date(selectedCorrection.attendanceDate).toLocaleDateString()} (
+                  {formatDate(selectedCorrection.attendanceDate)} (
                   {selectedCorrection.dayOfWeek})
                 </dd>
               </div>
@@ -465,11 +466,7 @@ export const RequestApprovalsPage = () => {
                       key={day}
                       className="rounded-full bg-surface-container-high px-3 py-1 text-body-sm tabular-nums text-on-surface-variant"
                     >
-                      {new Date(day).toLocaleDateString(undefined, {
-                        weekday: 'short',
-                        day: 'numeric',
-                        month: 'short',
-                      })}
+                      {formatDateWithShortWeekday(day)}
                     </li>
                   ))}
                 </ul>

@@ -11,6 +11,7 @@ import { ROUTES } from '../../constants/routes';
 import { examApi } from '../../features/exam/examApi';
 import { ApiError } from '../../types/api';
 import { BUCKET_LABEL, type ExamBucket, type MyExam } from '../../types/exam';
+import { formatDateTimeWithWeekday } from '../../utils/date';
 
 const BUCKET_ORDER: ExamBucket[] = ['OPEN', 'IN_PROGRESS', 'UPCOMING', 'COMPLETED', 'MISSED'];
 
@@ -22,14 +23,7 @@ const BUCKET_TONE: Record<ExamBucket, 'neutral' | 'info' | 'success' | 'warning'
   MISSED: 'warning',
 };
 
-const whenLabel = (iso: string): string =>
-  new Date(iso).toLocaleString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+const whenLabel = (iso: string): string => formatDateTimeWithWeekday(iso);
 
 const describeFailure = (error: unknown): { title: string; message: string } => {
   if (!(error instanceof ApiError)) {

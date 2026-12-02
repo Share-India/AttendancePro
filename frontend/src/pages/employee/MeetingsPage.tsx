@@ -11,6 +11,7 @@ import { DataTable, type Column } from '../../components/table/DataTable';
 import { ROUTES } from '../../constants/routes';
 import { meetingApi, openMeeting } from '../../features/meeting/meetingApi';
 import { ApiError } from '../../types/api';
+import { formatDateTimeWithWeekday, formatTime } from '../../utils/date';
 import {
   MEETING_STATUS_LABEL,
   MEETING_STATUS_TONE,
@@ -36,17 +37,10 @@ const describeFailure = (error: unknown): { title: string; message: string } => 
   }
 };
 
-const whenLabel = (iso: string): string =>
-  new Date(iso).toLocaleString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+const whenLabel = (iso: string): string => formatDateTimeWithWeekday(iso);
 
 const timeLabel = (iso: string | null): string =>
-  iso ? new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '—';
+  formatTime(iso);
 
 export const MeetingsPage = () => {
   const [page, setPage] = useState(0);

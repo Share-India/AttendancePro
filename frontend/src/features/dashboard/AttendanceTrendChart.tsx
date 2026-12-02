@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import type { TrendPoint } from '../../types/dashboard';
+import { formatDateWithShortWeekday } from '../../utils/date';
 
 /**
  * Daily attendance as stacked bars.
@@ -136,11 +137,7 @@ export const AttendanceTrendChart = ({ points }: { points: TrendPoint[] }) => {
 
         <span className="ml-auto tabular-nums" aria-live="polite">
           {active
-            ? `${new Date(active.date).toLocaleDateString(undefined, {
-                weekday: 'short',
-                day: 'numeric',
-                month: 'short',
-              })} — ${
+            ? `${formatDateWithShortWeekday(active.date)} — ${
                 active.working
                   ? `${active.present + active.workingFromHome} of ${active.expected} in, ${active.absent} absent`
                   : 'not a working day'

@@ -38,6 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import com.company.attendance.util.DisplayDates;
 
 /**
  * Attendance: punching, breaks and reads.
@@ -262,7 +263,8 @@ public class AttendanceController {
 
         Attendance updated = attendanceOverrideService.override(principal, employeeId, date, request);
         return ResponseEntity.ok(ApiResponse.success(summarise(updated),
-                "Times updated for " + date + ". The change has been recorded in the audit trail."));
+                "Times updated for " + DisplayDates.of(date)
+                        + ". The change has been recorded in the audit trail."));
     }
 
     // -----------------------------------------------------------------

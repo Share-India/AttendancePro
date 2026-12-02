@@ -11,6 +11,7 @@ import { StatusChip } from '../../components/common/StatusChip';
 import { DataTable, type Column } from '../../components/table/DataTable';
 import { useDebounce } from '../../hooks/useDebounce';
 import { ApiError, type ApiResponse, type PageResponse } from '../../types/api';
+import { formatDate, formatDateTime, formatTime } from '../../utils/date';
 
 interface AuditLog {
   id: number;
@@ -97,9 +98,9 @@ export const AuditLogPage = () => {
       className: 'whitespace-nowrap tabular-nums',
       render: (row) => (
         <div>
-          <p className="text-on-surface">{new Date(row.createdAt).toLocaleDateString()}</p>
+          <p className="text-on-surface">{formatDate(row.createdAt)}</p>
           <p className="text-body-sm text-on-surface-variant">
-            {new Date(row.createdAt).toLocaleTimeString()}
+            {formatTime(row.createdAt)}
           </p>
         </div>
       ),
@@ -253,7 +254,7 @@ export const AuditLogPage = () => {
         open={selected !== null}
         onClose={() => setSelected(null)}
         title={selected ? `${selected.action} · ${selected.entityType ?? 'System'}` : ''}
-        description={selected ? new Date(selected.createdAt).toLocaleString() : undefined}
+        description={selected ? formatDateTime(selected.createdAt) : undefined}
         footer={
           <button type="button" className="btn-secondary" onClick={() => setSelected(null)}>
             Close

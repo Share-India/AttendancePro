@@ -12,6 +12,7 @@ import { TextField } from '../../components/form/TextField';
 import { DataTable, type Column } from '../../components/table/DataTable';
 import { wfhApi } from '../../features/request/requestApi';
 import { ApiError } from '../../types/api';
+import { formatDate, formatDateTime, formatDateWithShortWeekday } from '../../utils/date';
 import {
   REQUEST_STATUS_TONE,
   WORK_LOCATIONS,
@@ -106,8 +107,8 @@ export const WorkFromHomePage = () => {
       className: 'whitespace-nowrap tabular-nums',
       render: (row) =>
         row.fromDate === row.toDate
-          ? new Date(row.fromDate).toLocaleDateString()
-          : `${new Date(row.fromDate).toLocaleDateString()} – ${new Date(row.toDate).toLocaleDateString()}`,
+          ? formatDate(row.fromDate)
+          : `${formatDate(row.fromDate)} – ${formatDate(row.toDate)}`,
     },
     {
       key: 'count',
@@ -350,11 +351,7 @@ export const WorkFromHomePage = () => {
                       key={day}
                       className="rounded-full bg-surface-container-high px-3 py-1 text-body-sm tabular-nums text-on-surface-variant"
                     >
-                      {new Date(day).toLocaleDateString(undefined, {
-                        weekday: 'short',
-                        day: 'numeric',
-                        month: 'short',
-                      })}
+                      {formatDateWithShortWeekday(day)}
                     </li>
                   ))}
                 </ul>
@@ -399,7 +396,7 @@ export const WorkFromHomePage = () => {
                         )}
                         {step.actedAt && (
                           <p className="text-body-sm text-on-surface-variant">
-                            {new Date(step.actedAt).toLocaleString()}
+                            {formatDateTime(step.actedAt)}
                           </p>
                         )}
                       </div>

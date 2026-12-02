@@ -10,25 +10,7 @@ import { masterApi } from '../../features/admin/masterApi';
 import { useAuthStore } from '../../store/authStore';
 import { ApiError } from '../../types/api';
 import { HOLIDAY_TYPES, HOLIDAY_TYPE_LABEL, type Holiday } from '../../types/master';
-
-const MONTHS = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-
-/** yyyy-MM-dd without going through Date, which would apply a timezone. */
-const formatDate = (iso: string): string => {
-  const [year, month, day] = iso.split('-').map(Number);
-  return `${day} ${MONTHS[month - 1]} ${year}`;
-};
-
-const weekdayOf = (iso: string): string => {
-  const [year, month, day] = iso.split('-').map(Number);
-  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-GB', {
-    weekday: 'long',
-    timeZone: 'UTC',
-  });
-};
+import { formatDate, formatWeekday } from '../../utils/date';
 
 const currentYear = new Date().getFullYear();
 const YEAR_OPTIONS = [currentYear - 1, currentYear, currentYear + 1];
@@ -169,7 +151,7 @@ export const HolidayManagementPage = () => {
                   {formatDate(holiday.holidayDate)}
                 </p>
                 <p className="text-body-sm text-on-surface-variant">
-                  {weekdayOf(holiday.holidayDate)}
+                  {formatWeekday(holiday.holidayDate)}
                 </p>
               </div>
 

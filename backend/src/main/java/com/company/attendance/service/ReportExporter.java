@@ -36,6 +36,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import com.company.attendance.util.DisplayDates;
 
 /**
  * Turns a report into a file.
@@ -55,7 +56,7 @@ public class ReportExporter {
     /** Rows held in memory by SXSSF before it spills to disk. */
     private static final int EXCEL_WINDOW = 200;
 
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    private static final DateTimeFormatter DATE = DisplayDates.DATE;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
 
     public enum Format {
@@ -184,7 +185,7 @@ public class ReportExporter {
             Sheet sheet = workbook.createSheet(sheetName(report.title()));
 
             CellStyle header = headerStyle(workbook);
-            CellStyle dateStyle = dateStyle(workbook, "yyyy-mm-dd");
+            CellStyle dateStyle = dateStyle(workbook, DisplayDates.EXCEL_DATE_MASK);
 
             Row headerRow = sheet.createRow(0);
             for (int i = 0; i < report.columns().size(); i++) {

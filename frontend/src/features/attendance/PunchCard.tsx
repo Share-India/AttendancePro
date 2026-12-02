@@ -17,6 +17,7 @@ import {
 } from '../../types/attendance';
 import { attendanceApi } from './attendanceApi';
 import { formatDuration, formatMinutes, useLiveTimer } from './useLiveTimer';
+import { formatTime } from '../../utils/date';
 
 /** Turns any punch failure into a title and a next step. */
 const describeFailure = (error: unknown): { title: string; message: string; variant: 'error' | 'warning' } => {
@@ -207,10 +208,7 @@ export const PunchCard = () => {
           <div className="text-right">
             <p className="text-body-sm text-on-surface-variant">Working since</p>
             <p className="font-mono text-headline-md tabular-nums text-primary">
-              {new Date(status.punchInTime).toLocaleTimeString(undefined, {
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
+              {formatTime(status.punchInTime)}
             </p>
           </div>
         )}

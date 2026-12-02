@@ -1,3 +1,4 @@
+import { formatDate, formatTime } from '../utils/date';
 export type ColumnType = 'TEXT' | 'NUMBER' | 'DATE' | 'TIME' | 'DURATION' | 'STATUS';
 
 export interface ReportColumn {
@@ -56,12 +57,9 @@ export const formatCell = (value: unknown, type: ColumnType): string => {
       return hours > 0 ? `${hours}h ${rest}m` : `${rest}m`;
     }
     case 'TIME':
-      return new Date(String(value)).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-      });
+      return formatTime(String(value));
     case 'DATE':
-      return new Date(String(value)).toLocaleDateString();
+      return formatDate(String(value));
     case 'NUMBER':
       return String(value);
     default:

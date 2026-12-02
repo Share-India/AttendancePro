@@ -12,11 +12,12 @@ import { dashboardApi } from '../../features/dashboard/dashboardApi';
 import { useDebounce } from '../../hooks/useDebounce';
 import { ApiError } from '../../types/api';
 import { DAY_STATE_META, type DayState, type TeamMemberDay } from '../../types/dashboard';
+import { formatDateWithWeekday, formatTime } from '../../utils/date';
 
 const isoToday = (): string => new Date().toISOString().slice(0, 10);
 
 const timeOnly = (value: string | null): string =>
-  value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
+  formatTime(value);
 
 const formatMinutes = (minutes: number | null): string => {
   if (minutes == null) return '—';
@@ -266,11 +267,7 @@ export const TeamDashboardPage = () => {
           <section className="card mb-lg flex flex-wrap items-center justify-between gap-lg p-lg">
             <div>
               <p className="text-body-sm text-on-surface-variant">
-                Attendance on {new Date(data.date).toLocaleDateString(undefined, {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long',
-                })}
+                Attendance on {formatDateWithWeekday(data.date)}
               </p>
               <p className="text-display-sm tabular-nums text-on-surface">
                 {data.expected === 0 ? '—' : `${data.attendanceRate}%`}

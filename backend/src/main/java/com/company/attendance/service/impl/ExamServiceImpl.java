@@ -73,6 +73,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import com.company.attendance.util.DisplayDates;
 
 /**
  * Setting and running weekly study exams.
@@ -99,7 +100,7 @@ public class ExamServiceImpl implements ExamService {
     private static final String PERM_IMPORT = "EXAM_QUESTION_IMPORT";
 
     private static final int REQUIRED_SETS = 3;
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("d MMM, h:mm a");
+    private static final DateTimeFormatter WHEN = DisplayDates.DATE_TIME;
 
     private final ExamRepository examRepository;
     private final ExamQuestionSetRepository questionSetRepository;

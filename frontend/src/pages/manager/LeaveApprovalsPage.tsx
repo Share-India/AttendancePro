@@ -10,6 +10,7 @@ import { DataTable, type Column } from '../../components/table/DataTable';
 import { leaveApi } from '../../features/leave/leaveApi';
 import { ApiError } from '../../types/api';
 import type { LeaveRequest } from '../../types/leave';
+import { formatDate } from '../../utils/date';
 
 export const LeaveApprovalsPage = () => {
   const queryClient = useQueryClient();
@@ -68,8 +69,8 @@ export const LeaveApprovalsPage = () => {
       className: 'whitespace-nowrap tabular-nums',
       render: (row) =>
         row.fromDate === row.toDate
-          ? new Date(row.fromDate).toLocaleDateString()
-          : `${new Date(row.fromDate).toLocaleDateString()} – ${new Date(row.toDate).toLocaleDateString()}`,
+          ? formatDate(row.fromDate)
+          : `${formatDate(row.fromDate)} – ${formatDate(row.toDate)}`,
     },
     {
       key: 'days',
@@ -89,7 +90,7 @@ export const LeaveApprovalsPage = () => {
       key: 'applied',
       header: 'Waiting since',
       className: 'whitespace-nowrap tabular-nums',
-      render: (row) => new Date(row.appliedAt).toLocaleDateString(),
+      render: (row) => formatDate(row.appliedAt),
     },
   ];
 

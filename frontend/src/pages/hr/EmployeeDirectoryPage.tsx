@@ -13,6 +13,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { useAuthStore } from '../../store/authStore';
 import { ApiError } from '../../types/api';
 import { EMPLOYMENT_STATUSES, type EmployeeSummary } from '../../types/employee';
+import { formatDate } from '../../utils/date';
 
 export const EmployeeDirectoryPage = () => {
   const navigate = useNavigate();
@@ -105,7 +106,7 @@ export const EmployeeDirectoryPage = () => {
       header: 'Joined',
       sortKey: 'joiningDate',
       className: 'tabular-nums whitespace-nowrap',
-      render: (row) => new Date(row.joiningDate).toLocaleDateString(),
+      render: (row) => formatDate(row.joiningDate),
     },
     {
       key: 'status',

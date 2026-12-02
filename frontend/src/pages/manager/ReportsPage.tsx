@@ -12,6 +12,7 @@ import { useAuth } from '../../features/auth/useAuth';
 import { reportApi } from '../../features/report/reportApi';
 import { ApiError } from '../../types/api';
 import { formatCell, isNumeric, type ReportColumn } from '../../types/report';
+import { formatDate } from '../../utils/date';
 
 const isoToday = (): string => new Date().toISOString().slice(0, 10);
 const startOfMonth = (): string => new Date().toISOString().slice(0, 8) + '01';
@@ -202,8 +203,8 @@ export const ReportsPage = () => {
               </span>
             </h2>
             <span className="text-body-sm text-on-surface-variant">
-              {new Date(report.data.fromDate).toLocaleDateString()} –{' '}
-              {new Date(report.data.toDate).toLocaleDateString()}
+              {formatDate(report.data.fromDate)} –{' '}
+              {formatDate(report.data.toDate)}
             </span>
           </div>
 

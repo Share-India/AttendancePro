@@ -53,13 +53,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import com.company.attendance.util.DisplayDates;
 
 @Service
 public class LeaveServiceImpl implements LeaveService {
-
-    /** "1 November 2026" — a date an employee can read back to HR. */
-    private static final java.time.format.DateTimeFormatter DAY_MONTH_YEAR =
-            java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy");
 
     private static final Logger log = LoggerFactory.getLogger(LeaveServiceImpl.class);
 
@@ -557,7 +554,7 @@ public class LeaveServiceImpl implements LeaveService {
             if (request.fromDate().isBefore(earliest)) {
                 throw new BusinessException(ErrorCode.POLICY_VIOLATION,
                         "Leave can only be applied for back to "
-                                + earliest.format(DAY_MONTH_YEAR)
+                                + DisplayDates.of(earliest)
                                 + ". Anything earlier is in a month that payroll has closed — "
                                 + "ask HR to record it for you.");
             }

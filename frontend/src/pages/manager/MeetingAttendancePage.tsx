@@ -7,6 +7,7 @@ import { StatusChip } from '../../components/common/StatusChip';
 import { DataTable, type Column } from '../../components/table/DataTable';
 import { meetingApi } from '../../features/meeting/meetingApi';
 import { ApiError } from '../../types/api';
+import { formatTime } from '../../utils/date';
 import {
   EXCUSE_LABEL,
   PARTICIPANT_STATUS_LABEL,
@@ -15,7 +16,7 @@ import {
 } from '../../types/meeting';
 
 const timeLabel = (iso: string | null): string =>
-  iso ? new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '—';
+  formatTime(iso);
 
 export const MeetingAttendancePage = () => {
   const { id } = useParams<{ id: string }>();

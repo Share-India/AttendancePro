@@ -16,6 +16,7 @@ import { useAuth } from '../../features/auth/useAuth';
 import { employeeApi } from '../../features/employee/employeeApi';
 import { ApiError } from '../../types/api';
 import type { AttendanceRecord } from '../../types/attendance';
+import { formatDateWithShortWeekday, formatTime } from '../../utils/date';
 
 const STATUS_TONE: Record<string, 'neutral' | 'info' | 'success' | 'warning' | 'error'> = {
   PRESENT: 'success',
@@ -31,14 +32,9 @@ const STATUS_TONE: Record<string, 'neutral' | 'info' | 'success' | 'warning' | '
 };
 
 const timeLabel = (iso: string | null): string =>
-  iso ? new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '—';
+  formatTime(iso);
 
-const dateLabel = (iso: string): string =>
-  new Date(iso).toLocaleDateString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  });
+const dateLabel = (iso: string): string => formatDateWithShortWeekday(iso);
 
 /** datetime-local wants local wall time; the API wants an instant. */
 const toInstant = (local: string): string | null =>

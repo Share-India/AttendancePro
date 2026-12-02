@@ -14,6 +14,7 @@ import { ROUTES } from '../../constants/routes';
 import { examApi } from '../../features/exam/examApi';
 import { ApiError } from '../../types/api';
 import { EXAM_STATUS_LABEL, EXAM_STATUS_TONE, type ExamSummary } from '../../types/exam';
+import { formatDateTimeWithWeekday } from '../../utils/date';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All statuses' },
@@ -41,14 +42,7 @@ const describeFailure = (error: unknown): { title: string; message: string } => 
   }
 };
 
-const whenLabel = (iso: string): string =>
-  new Date(iso).toLocaleString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+const whenLabel = (iso: string): string => formatDateTimeWithWeekday(iso);
 
 export const ManageExamsPage = () => {
   const [page, setPage] = useState(0);

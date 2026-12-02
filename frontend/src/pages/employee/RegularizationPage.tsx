@@ -13,6 +13,7 @@ import { DataTable, type Column } from '../../components/table/DataTable';
 import { PunchChange } from '../../features/request/PunchChange';
 import { regularizationApi } from '../../features/request/requestApi';
 import { ApiError } from '../../types/api';
+import { formatDate, formatDateTime, formatTime } from '../../utils/date';
 import {
   REASON_NEEDS,
   REGULARIZATION_REASONS,
@@ -62,7 +63,7 @@ const inWords = (value: string): string | undefined => {
 };
 
 const timeOnly = (value: string | null): string =>
-  value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
+  formatTime(value);
 
 const describeFailure = (error: unknown): { title: string; message: string } => {
   if (!(error instanceof ApiError)) {
@@ -155,7 +156,7 @@ export const RegularizationPage = () => {
       className: 'whitespace-nowrap tabular-nums',
       render: (row) => (
         <div>
-          <p className="text-on-surface">{new Date(row.attendanceDate).toLocaleDateString()}</p>
+          <p className="text-on-surface">{formatDate(row.attendanceDate)}</p>
           <p className="text-body-sm text-on-surface-variant">{row.dayOfWeek}</p>
         </div>
       ),
@@ -348,7 +349,7 @@ export const RegularizationPage = () => {
       <Modal
         open={selected !== null}
         onClose={() => setSelected(null)}
-        title={selected ? `Correction for ${new Date(selected.attendanceDate).toLocaleDateString()}` : ''}
+        title={selected ? `Correction for ${formatDate(selected.attendanceDate)}` : ''}
         description={selected?.requestNumber}
         footer={
           selected ? (
@@ -415,7 +416,7 @@ export const RegularizationPage = () => {
               <div>
                 <dt className="text-body-sm text-on-surface-variant">Raised</dt>
                 <dd className="text-body-md text-on-surface">
-                  {new Date(selected.appliedAt).toLocaleString()}
+                  {formatDateTime(selected.appliedAt)}
                 </dd>
               </div>
             </dl>
@@ -451,7 +452,7 @@ export const RegularizationPage = () => {
                         )}
                         {step.actedAt && (
                           <p className="text-body-sm text-on-surface-variant">
-                            {new Date(step.actedAt).toLocaleString()}
+                            {formatDateTime(step.actedAt)}
                           </p>
                         )}
                       </div>

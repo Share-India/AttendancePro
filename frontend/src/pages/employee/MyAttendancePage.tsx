@@ -7,6 +7,7 @@ import { DataTable, type Column } from '../../components/table/DataTable';
 import { attendanceApi } from '../../features/attendance/attendanceApi';
 import { ApiError } from '../../types/api';
 import { STATUS_TONE, humaniseStatus, type AttendanceRecord } from '../../types/attendance';
+import { formatDate, formatTime } from '../../utils/date';
 
 type RangePreset = 'today' | 'week' | 'month' | 'custom';
 
@@ -34,7 +35,7 @@ const rangeFor = (preset: RangePreset): { from: string; to: string } => {
 };
 
 const timeOf = (value: string | null): string =>
-  value ? new Date(value).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '—';
+  formatTime(value);
 
 export const MyAttendancePage = () => {
   const [preset, setPreset] = useState<RangePreset>('month');
@@ -58,10 +59,7 @@ export const MyAttendancePage = () => {
       render: (row) => (
         <div>
           <p className="tabular-nums text-on-surface">
-            {new Date(row.attendanceDate).toLocaleDateString(undefined, {
-              day: '2-digit',
-              month: 'short',
-            })}
+            {formatDate(row.attendanceDate)}
           </p>
           <p className="text-body-sm text-on-surface-variant">
             {row.dayOfWeek.charAt(0) + row.dayOfWeek.slice(1, 3).toLowerCase()}
@@ -218,7 +216,7 @@ export const MyAttendancePage = () => {
 
         <p className="flex items-center gap-2 text-body-sm text-on-surface-variant">
           <Icon name="date_range" className="text-[18px]" />
-          {new Date(range.from).toLocaleDateString()} – {new Date(range.to).toLocaleDateString()}
+          {formatDate(range.from)} – {formatDate(range.to)}
         </p>
       </div>
 

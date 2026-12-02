@@ -12,6 +12,7 @@ import { ROUTES } from '../../constants/routes';
 import { leaveApi } from '../../features/leave/leaveApi';
 import { ApiError } from '../../types/api';
 import type { LeaveApplyResult } from '../../types/leave';
+import { formatDate } from '../../utils/date';
 
 interface FormValues {
   leaveTypeId: string;
@@ -26,13 +27,8 @@ interface FormValues {
 
 const isoToday = (): string => new Date().toISOString().slice(0, 10);
 
-/** "1 November 2026" — the same wording the server uses when it refuses. */
-const formatDay = (iso: string): string =>
-  new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+/** "01-11-2026" — the same wording the server uses when it refuses. */
+const formatDay = (iso: string): string => formatDate(iso);
 
 const describeFailure = (error: unknown): { title: string; message: string } => {
   if (!(error instanceof ApiError)) {

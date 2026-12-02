@@ -10,6 +10,7 @@ import { attendanceApi } from '../../features/attendance/attendanceApi';
 import { formatMinutes } from '../../features/attendance/useLiveTimer';
 import { ApiError } from '../../types/api';
 import { STATUS_TONE, humaniseStatus, type CalendarDay } from '../../types/attendance';
+import { formatDateWithWeekday, formatMonthAndYear } from '../../utils/date';
 
 /**
  * Colour alone never carries the state — each cell also shows its status text,
@@ -64,10 +65,7 @@ export const AttendanceCalendarPage = () => {
     setMonth(date.getMonth() + 1);
   };
 
-  const monthLabel = new Date(year, month - 1, 1).toLocaleDateString(undefined, {
-    month: 'long',
-    year: 'numeric',
-  });
+  const monthLabel = formatMonthAndYear(year, month);
 
   // Blank cells so the first of the month lands under the right weekday,
   // with the grid starting on Monday to match the ISO week.
@@ -196,12 +194,7 @@ export const AttendanceCalendarPage = () => {
         onClose={() => setSelected(null)}
         title={
           selected
-            ? new Date(selected.date).toLocaleDateString(undefined, {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric',
-              })
+            ? formatDateWithWeekday(selected.date)
             : ''
         }
         size="sm"

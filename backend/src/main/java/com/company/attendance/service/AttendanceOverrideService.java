@@ -32,6 +32,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Map;
+import com.company.attendance.util.DisplayDates;
 
 /**
  * Setting a day's punch times directly, with no request and no approval.
@@ -125,7 +126,8 @@ public class AttendanceOverrideService {
 
         Shift shift = shiftResolutionService.resolve(employee, date)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NO_SHIFT_ASSIGNED,
-                        "No shift was assigned on " + date + ", so the day cannot be computed. "
+                        "No shift was assigned on " + DisplayDates.of(date)
+                                + ", so the day cannot be computed. "
                                 + "Assign one first."));
 
         AttendancePolicy policy = policyResolutionService.resolveAttendancePolicy(employee, date);
@@ -183,7 +185,7 @@ public class AttendanceOverrideService {
         recordCorrectionEvents(saved, employee, request, punchIn, punchOut);
 
         auditLogService.record(AuditAction.ATTENDANCE_OVERRIDE, "Attendance", saved.getId(),
-                "Set punch times for " + employee.getEmployeeCode() + " on " + date
+                "Set punch times for " + employee.getEmployeeCode() + " on " + DisplayDates.of(date)
                         + " — " + request.reason().trim(),
                 before, snapshot(saved));
 

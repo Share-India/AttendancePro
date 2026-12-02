@@ -5,6 +5,7 @@ import { attendanceApi } from '../../features/attendance/attendanceApi';
 import { formatMinutes } from '../../features/attendance/useLiveTimer';
 import { PunchCard } from '../../features/attendance/PunchCard';
 import { useAuthStore } from '../../store/authStore';
+import { formatClockWithSeconds, formatDateWithWeekday } from '../../utils/date';
 
 const greetingFor = (hour: number): string => {
   if (hour < 12) return 'Good Morning';
@@ -66,19 +67,10 @@ export const DashboardPage = () => {
           {greetingFor(now.getHours())}, {user?.fullName.split(' ')[0]}!
         </h1>
         <p className="mt-xs text-body-lg text-on-surface-variant">
-          {now.toLocaleDateString(undefined, {
-            weekday: 'long',
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })}
+          {formatDateWithWeekday(now)}
           <span className="mx-2 text-outline-variant">|</span>
           <span className="font-mono tabular-nums">
-            {now.toLocaleTimeString(undefined, {
-              hour: '2-digit',
-              minute: '2-digit',
-              second: '2-digit',
-            })}
+            {formatClockWithSeconds(now)}
           </span>
         </p>
       </header>

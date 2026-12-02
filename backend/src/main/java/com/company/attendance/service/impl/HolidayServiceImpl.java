@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import com.company.attendance.util.DisplayDates;
 
 @Service
 public class HolidayServiceImpl implements HolidayService {
@@ -141,7 +142,8 @@ public class HolidayServiceImpl implements HolidayService {
                 .filter(existing -> !existing.getId().equals(excludingId))
                 .ifPresent(existing -> {
                     throw new BusinessException(ErrorCode.POLICY_VIOLATION,
-                            "'" + existing.getName() + "' is already declared on " + date
+                            "'" + existing.getName() + "' is already declared on "
+                                    + DisplayDates.of(date)
                                     + ". Withdraw it first, or amend it instead.");
                 });
     }

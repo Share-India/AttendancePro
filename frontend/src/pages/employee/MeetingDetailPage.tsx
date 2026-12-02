@@ -11,6 +11,7 @@ import { ROUTES } from '../../constants/routes';
 import { useLiveTimer, formatDuration } from '../../features/attendance/useLiveTimer';
 import { meetingApi, openMeeting } from '../../features/meeting/meetingApi';
 import { ApiError } from '../../types/api';
+import { formatDateTimeWithWeekday } from '../../utils/date';
 import {
   MEETING_STATUS_LABEL,
   MEETING_STATUS_TONE,
@@ -35,14 +36,7 @@ const describeFailure = (error: unknown): { title: string; message: string } => 
   }
 };
 
-const whenLabel = (iso: string): string =>
-  new Date(iso).toLocaleString(undefined, {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+const whenLabel = (iso: string): string => formatDateTimeWithWeekday(iso);
 
 export const MeetingDetailPage = () => {
   const { id } = useParams<{ id: string }>();

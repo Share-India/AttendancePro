@@ -4,6 +4,7 @@ import com.company.attendance.dto.response.leave.LeaveRequestResponse;
 import com.company.attendance.dto.response.request.RegularizationResponse;
 import com.company.attendance.dto.response.request.WorkFromHomeResponse;
 import com.company.attendance.security.UserPrincipal;
+import com.company.attendance.util.DisplayDates;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -69,7 +70,7 @@ public class RequestEventPublisher {
                 request.employeeId(),
                 request.employeeName(),
                 request.currentApproverEmployeeId(),
-                "A correction to " + request.attendanceDate(),
+                "A correction to " + DisplayDates.of(request.attendanceDate()),
                 "/approvals/requests"));
     }
 
@@ -84,7 +85,7 @@ public class RequestEventPublisher {
                 actor == null ? null : actor.getUserId(),
                 actorName(actor),
                 request.employeeId(),
-                "Your correction to " + request.attendanceDate(),
+                "Your correction to " + DisplayDates.of(request.attendanceDate()),
                 comments,
                 "/requests/regularization"));
     }
@@ -125,9 +126,7 @@ public class RequestEventPublisher {
 
     /** The one line that tells an approver what they are being asked for. */
     private String summariseLeave(LeaveRequestResponse request) {
-        String dates = request.fromDate().equals(request.toDate())
-                ? String.valueOf(request.fromDate())
-                : request.fromDate() + " to " + request.toDate();
+        String dates = DisplayDates.range(request.fromDate(), request.toDate());
         return request.leaveTypeName() + ", " + dates
                 + " (" + request.totalDays() + " day" + (isOne(request) ? "" : "s") + ")";
     }
@@ -137,9 +136,7 @@ public class RequestEventPublisher {
     }
 
     private String summariseWfh(WorkFromHomeResponse request) {
-        String dates = request.fromDate().equals(request.toDate())
-                ? String.valueOf(request.fromDate())
-                : request.fromDate() + " to " + request.toDate();
+        String dates = DisplayDates.range(request.fromDate(), request.toDate());
         return "Work from home, " + dates
                 + " (" + request.totalDays() + " day" + (request.totalDays() == 1 ? "" : "s") + ")";
     }

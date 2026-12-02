@@ -13,6 +13,7 @@ import { SelectField } from '../../components/form/SelectField';
 import { ROUTES } from '../../constants/routes';
 import { meetingApi } from '../../features/meeting/meetingApi';
 import { ApiError } from '../../types/api';
+import { formatDateTimeWithWeekday } from '../../utils/date';
 import {
   MEETING_STATUS_LABEL,
   MEETING_STATUS_TONE,
@@ -45,14 +46,7 @@ const describeFailure = (error: unknown): { title: string; message: string } => 
   }
 };
 
-const whenLabel = (iso: string): string =>
-  new Date(iso).toLocaleString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+const whenLabel = (iso: string): string => formatDateTimeWithWeekday(iso);
 
 export const ManageMeetingsPage = () => {
   const [page, setPage] = useState(0);

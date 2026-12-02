@@ -1,3 +1,4 @@
+import { formatDate } from '../utils/date';
 export interface Notification {
   id: number;
   type: string;
@@ -64,5 +65,5 @@ export const timeAgo = (iso: string): string => {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString();
+  return formatDate(iso);
 };
