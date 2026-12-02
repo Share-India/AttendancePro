@@ -137,7 +137,50 @@ public class NotificationService {
         }
     }
 
-    private void write(Long recipientUserId,
+    /**
+     * As {@link #notifyUser}, but says whether the row was actually written.
+     *
+     * <p>For the one caller that has to know. The punch-in reminder sends mail
+     * only once the notification exists, because that row is what stops the
+     * next sweep sending the same mail again — and it used to establish that
+     * by reading the row back after calling {@code notifyUser}.
+     *
+     * <p>That read could never succeed. The sweep runs inside its own
+     * read-only transaction, this method commits in a separate one, and MySQL
+     * runs at REPEATABLE READ: the sweep's snapshot was taken before the row
+     * existed, so the row stayed invisible to it no matter how long it waited.
+     * Every reminder since the feature shipped was written to the database and
+     * then not sent, with the log blaming a write that had in fact succeeded.
+     * H2 hid it in the tests, defaulting to READ COMMITTED, where re-reading
+     * does see it.
+     *
+     * <p>Returning the answer instead of making the caller look for it removes
+     * the question of what one transaction can see of another's work.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean notifyUserRecorded(Long userId,
+                                      NotificationType type,
+                                      String title,
+                                      String body,
+                                      String link,
+                                      String entityType,
+                                      Object entityId,
+                                      Long actorUserId,
+                                      String actorName) {
+        try {
+            return write(userId, type, title, body, link, entityType, entityId,
+                    actorUserId, actorName);
+        } catch (Exception e) {
+            log.error("Could not write a {} notification for user {}", type, userId, e);
+            return false;
+        }
+    }
+
+    /**
+     * @return true when a row was written and flushed; false when there was
+     *         nothing worth writing.
+     */
+    private boolean write(Long recipientUserId,
                        NotificationType type,
                        String title,
                        String body,
@@ -149,7 +192,7 @@ public class NotificationService {
 
         // Telling someone about their own action is noise, not information.
         if (actorUserId != null && actorUserId.equals(recipientUserId)) {
-            return;
+            return false;
         }
 
         Notification notification = new Notification();
@@ -165,8 +208,12 @@ public class NotificationService {
         notification.setActorName(truncate(
                 actorName != null ? actorName : displayNameOf(actorUserId), 150));
 
-        notificationRepository.save(notification);
+        // Flushed rather than left to the end of the transaction, so a
+        // constraint the row breaks is thrown here, inside the try, instead of
+        // at commit time after this has already reported success.
+        notificationRepository.saveAndFlush(notification);
         emailIfWorthIt(recipientUserId, type, title, body, link);
+        return true;
     }
 
     // -----------------------------------------------------------------

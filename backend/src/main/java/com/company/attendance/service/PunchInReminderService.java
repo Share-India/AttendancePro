@@ -214,7 +214,22 @@ public class PunchInReminderService {
         // second send. Writing it after the mail would mean a crash between
         // the two leaves no record, and the next sweep mails the same person
         // again.
-        notificationService.notifyUser(
+        //
+        // notifyUser swallows its own failures, by design -- a notification
+        // must never roll back the thing it describes. Here that generosity
+        // costs something: with no row written, nothing stops the next sweep,
+        // and the mail goes out again every half hour until the person punches
+        // in. So the recording variant is used, which says whether it wrote.
+        //
+        // It says so rather than this method reading the row back, which is
+        // what it used to do and could never work. The sweep holds a read-only
+        // transaction, notifyUser commits in its own, and MySQL runs at
+        // REPEATABLE READ -- the sweep's snapshot predates the row, so the row
+        // was invisible to it however long it looked. Every reminder since the
+        // feature shipped was recorded and then not sent, and the log blamed a
+        // write that had succeeded. The tests passed throughout because H2
+        // defaults to READ COMMITTED, where the read back does find it.
+        boolean recorded = notificationService.notifyUserRecorded(
                 userId,
                 NotificationType.ATTENDANCE_PUNCH_IN_REMINDER,
                 "You have not punched in today",
@@ -225,14 +240,7 @@ public class PunchInReminderService {
                 null,
                 "Attendance Pro");
 
-        // notifyUser swallows its own failures, by design -- a notification
-        // must never roll back the thing it describes. Here that generosity
-        // would cost something: with no row written, nothing stops the next
-        // sweep, and the mail would go out again every five minutes until the
-        // person punched in. So the record is confirmed before the message
-        // that depends on it leaves.
-        if (!notificationRepository.existsByRecipientUserIdAndTypeAndEntityId(
-                userId, NotificationType.ATTENDANCE_PUNCH_IN_REMINDER, forDay)) {
+        if (!recorded) {
             log.error("Could not record the reminder for {}; not sending mail, "
                     + "because nothing would stop it being sent again",
                     employee.getEmployeeCode());
