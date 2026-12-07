@@ -214,13 +214,23 @@ class DashboardIT {
     }
 
     private void grantLeave(Employee person, LocalDate date) {
+        grantLeave(person, date, date, date, BigDecimal.ONE);
+    }
+
+    /**
+     * A leave that runs from one date to another, with a day row for just one
+     * of them -- which is what the roster has to work from when it is asked
+     * about a Tuesday in the middle of a week off.
+     */
+    private void grantLeave(Employee person, LocalDate from, LocalDate to,
+                            LocalDate dayShown, BigDecimal totalDays) {
         LeaveRequest request = new LeaveRequest();
-        request.setRequestNumber("LV-TEST-" + person.getEmployeeCode() + "-" + date);
+        request.setRequestNumber("LV-TEST-" + person.getEmployeeCode() + "-" + from);
         request.setEmployee(person);
         request.setLeaveType(casualLeave);
-        request.setFromDate(date);
-        request.setToDate(date);
-        request.setTotalDays(BigDecimal.ONE);
+        request.setFromDate(from);
+        request.setToDate(to);
+        request.setTotalDays(totalDays);
         request.setReason("Seeded");
         request.setStatus(RequestStatus.APPROVED);
         request = leaveRequestRepository.save(request);
@@ -228,7 +238,7 @@ class DashboardIT {
         LeaveRequestDay day = new LeaveRequestDay();
         day.setLeaveRequest(request);
         day.setEmployeeId(person.getId());
-        day.setLeaveDate(date);
+        day.setLeaveDate(dayShown);
         day.setDayPortion(DayPortion.FULL_DAY);
         day.setDeductible(true);
         leaveRequestDayRepository.save(day);
@@ -517,6 +527,29 @@ class DashboardIT {
         assertThat(leaveOnly.content().get(0).employeeCode()).isEqualTo("EMP9124");
         // The leave type is named, so the manager does not have to go and look.
         assertThat(leaveOnly.content().get(0).leaveTypeName()).isEqualTo("Casual Leave");
+    }
+
+    @Test
+    @DisplayName("a row on leave reports the whole leave, not just that day")
+    void rosterCarriesTheWholeLeave() {
+        // The row used to say "on leave, Casual Leave" and nothing else, so
+        // the in/out and worked columns read "—" and "0m" -- true, useless,
+        // and silent on the question a manager actually has, which is when
+        // the person is back. Asked about the middle day on purpose: the
+        // answer has to come from the request, not from the day row.
+        Employee away = report("EMP9131", "Away", "AllWeek", engineering);
+        grantLeave(away, pastWorkday.minusDays(1), pastWorkday.plusDays(1),
+                pastWorkday, new BigDecimal("3"));
+
+        var roster = dashboardService.getRoster(hr, pastWorkday, "ON_LEAVE", null, null, null,
+                PageRequest.of(0, 20));
+
+        assertThat(roster.content()).singleElement().satisfies(row -> {
+            assertThat(row.employeeCode()).isEqualTo("EMP9131");
+            assertThat(row.leaveFromDate()).isEqualTo(pastWorkday.minusDays(1));
+            assertThat(row.leaveToDate()).isEqualTo(pastWorkday.plusDays(1));
+            assertThat(row.leaveTotalDays()).isEqualByComparingTo("3");
+        });
     }
 
     @Test

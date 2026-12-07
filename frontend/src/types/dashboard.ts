@@ -83,6 +83,17 @@ export interface TeamMemberDay {
 
   leaveTypeName: string | null;
   leaveDayPortion: string | null;
+
+  /**
+   * The whole leave the day belongs to, not just the day.
+   *
+   * A roster row answers "where is this person today"; for somebody on leave
+   * the manager's next question is when they are back, and that used to mean
+   * opening the leave module.
+   */
+  leaveFromDate: string | null;
+  leaveToDate: string | null;
+  leaveTotalDays: number | null;
 }
 
 export interface TrendPoint {

@@ -12,7 +12,7 @@ import { dashboardApi } from '../../features/dashboard/dashboardApi';
 import { useDebounce } from '../../hooks/useDebounce';
 import { ApiError } from '../../types/api';
 import { DAY_STATE_META, type DayState, type TeamMemberDay } from '../../types/dashboard';
-import { formatDateWithWeekday, formatTime } from '../../utils/date';
+import { formatDate, formatDateRange, formatDateWithWeekday, formatTime } from '../../utils/date';
 
 const isoToday = (): string => new Date().toISOString().slice(0, 10);
 
@@ -23,6 +23,37 @@ const formatMinutes = (minutes: number | null): string => {
   if (minutes == null) return '—';
   const hours = Math.floor(minutes / 60);
   return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+};
+
+/**
+ * Whether this row should show its leave instead of its punches.
+ *
+ * Both halves are required. The state alone would blank the punch columns on
+ * a day whose leave record did not come through, leaving a row that says
+ * nothing at all; without the state, a day somebody worked in the middle of
+ * an approved leave would hide the hours they are owed.
+ */
+const onLeave = (row: TeamMemberDay): boolean =>
+  row.dayState === 'ON_LEAVE' && row.leaveFromDate != null;
+
+/** `16-12-2026 – 18-12-2026`, or the one date when the leave is a single day. */
+const leaveSpan = (row: TeamMemberDay): string =>
+  row.leaveFromDate === row.leaveToDate
+    ? formatDate(row.leaveFromDate)
+    : formatDateRange(row.leaveFromDate, row.leaveToDate);
+
+/**
+ * `3 days`, `1 day`, `half day`.
+ *
+ * The count is a decimal on the server because half days are real, but it
+ * arrives here as a JSON number, so 3.00 is already 3 by the time it is
+ * rendered and there are no trailing zeros to strip.
+ */
+const leaveLength = (row: TeamMemberDay): string => {
+  const days = row.leaveTotalDays;
+  if (days == null) return '—';
+  if (days === 0.5) return 'half day';
+  return `${days} ${days === 1 ? 'day' : 'days'}`;
 };
 
 /**
@@ -192,8 +223,15 @@ export const TeamDashboardPage = () => {
         key: 'punches',
         header: 'In / out',
         className: 'whitespace-nowrap tabular-nums',
+        // For somebody on leave these two columns used to read "—" and "0m",
+        // which is true and useless: of course they did not punch in, and of
+        // course they worked nothing. The shapes line up exactly, so the
+        // cells are reused rather than blanked — in/out is a span and worked
+        // is a quantity, and a leave has one of each.
         render: (row) =>
-          row.punchInTime ? (
+          onLeave(row) ? (
+            <span className="text-on-surface-variant">{leaveSpan(row)}</span>
+          ) : row.punchInTime ? (
             <span>
               {timeOnly(row.punchInTime)} – {timeOnly(row.punchOutTime)}
               {row.lateMinutes != null && row.lateMinutes > 0 && (
@@ -209,8 +247,16 @@ export const TeamDashboardPage = () => {
       {
         key: 'worked',
         header: 'Worked',
-        className: 'tabular-nums',
-        render: (row) => formatMinutes(row.workingMinutes),
+        className: 'whitespace-nowrap tabular-nums',
+        render: (row) =>
+          onLeave(row) ? (
+            // "days" rather than "7h 30m" is what keeps this from being read
+            // as time worked: the unit itself says which column it is
+            // answering, and the chip two cells to the left says the rest.
+            <span className="text-on-surface-variant">{leaveLength(row)}</span>
+          ) : (
+            formatMinutes(row.workingMinutes)
+          ),
       },
       {
         key: 'shift',

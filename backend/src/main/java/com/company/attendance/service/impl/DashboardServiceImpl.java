@@ -474,7 +474,13 @@ public class DashboardServiceImpl implements DashboardService {
                         ? null : attendance.getAttendanceStatus().name(),
                 member.leaveDay() == null ? null
                         : member.leaveDay().getLeaveRequest().getLeaveType().getName(),
-                member.leaveDay() == null ? null : member.leaveDay().getDayPortion().name());
+                member.leaveDay() == null ? null : member.leaveDay().getDayPortion().name(),
+                member.leaveDay() == null ? null
+                        : member.leaveDay().getLeaveRequest().getFromDate(),
+                member.leaveDay() == null ? null
+                        : member.leaveDay().getLeaveRequest().getToDate(),
+                member.leaveDay() == null ? null
+                        : member.leaveDay().getLeaveRequest().getTotalDays());
     }
 
     /** Absent first, then not-yet-in: the roster is a to-do list, not a register. */
