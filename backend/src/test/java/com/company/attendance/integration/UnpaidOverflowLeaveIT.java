@@ -57,6 +57,7 @@ class UnpaidOverflowLeaveIT {
     @Autowired LeaveTypeRepository leaveTypeRepository;
     @Autowired LeaveBalanceRepository leaveBalanceRepository;
     @Autowired DatabaseCleaner databaseCleaner;
+    @Autowired com.company.attendance.service.LeaveBalanceService leaveBalanceService;
 
     private Employee employee;
     private LeaveType paidLeave;
@@ -65,11 +66,27 @@ class UnpaidOverflowLeaveIT {
     /** A Monday far enough out that notice is never the reason something fails. */
     private LocalDate monday;
 
+    /**
+     * The leave year {@link #monday} falls in.
+     *
+     * <p>Derived, not written down. This was the literal 2026 for as long as
+     * "three weeks out, then the Monday after" landed in 2026, and the suite
+     * was green every one of those days. On 7 December it resolved to
+     * 4 January, the balance seeded against 2026 was not the balance the
+     * service looked up, and five tests reported every day of the leave as
+     * unpaid -- which is what a real employee would have been told.
+     */
+    private short leaveYear;
+
     @BeforeEach
     void seed() {
         databaseCleaner.clean();
 
         monday = LocalDate.now().plusWeeks(3).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        // Resolved the way the service resolves it, from the date the leave
+        // starts -- so the fixture follows the company's year-start setting
+        // rather than assuming a calendar year.
+        leaveYear = leaveBalanceService.resolveLeaveYear(monday);
 
         Office office = new Office();
         office.setCode("HO");
@@ -105,11 +122,11 @@ class UnpaidOverflowLeaveIT {
     private void balanceOf(String days) {
         LeaveBalance balance = leaveBalanceRepository
                 .findByEmployeeIdAndLeaveTypeIdAndLeaveYear(
-                        employee.getId(), paidLeave.getId(), (short) 2026)
+                        employee.getId(), paidLeave.getId(), leaveYear)
                 .orElseGet(LeaveBalance::new);
         balance.setEmployee(employee);
         balance.setLeaveType(paidLeave);
-        balance.setLeaveYear((short) 2026);
+        balance.setLeaveYear(leaveYear);
         balance.setCarriedForwardDays(new BigDecimal(days));
         leaveBalanceRepository.save(balance);
     }
@@ -117,7 +134,7 @@ class UnpaidOverflowLeaveIT {
     private BigDecimal available() {
         return leaveBalanceRepository
                 .findByEmployeeIdAndLeaveTypeIdAndLeaveYear(
-                        employee.getId(), paidLeave.getId(), (short) 2026)
+                        employee.getId(), paidLeave.getId(), leaveYear)
                 .orElseThrow()
                 .getAvailableDays();
     }
@@ -211,7 +228,7 @@ class UnpaidOverflowLeaveIT {
         LeaveBalance balance = new LeaveBalance();
         balance.setEmployee(employee);
         balance.setLeaveType(strict);
-        balance.setLeaveYear((short) 2026);
+        balance.setLeaveYear(leaveYear);
         balance.setCarriedForwardDays(new BigDecimal("3"));
         leaveBalanceRepository.save(balance);
 

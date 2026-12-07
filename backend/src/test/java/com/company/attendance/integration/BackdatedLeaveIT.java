@@ -65,6 +65,7 @@ class BackdatedLeaveIT {
     @Autowired LeaveBalanceRepository leaveBalanceRepository;
     @Autowired CompanySettingRepository companySettingRepository;
     @Autowired DatabaseCleaner databaseCleaner;
+    @Autowired com.company.attendance.service.LeaveBalanceService leaveBalanceService;
 
     private Employee employee;
     private LeaveType paidLeave;
@@ -106,7 +107,12 @@ class BackdatedLeaveIT {
         LeaveBalance balance = new LeaveBalance();
         balance.setEmployee(employee);
         balance.setLeaveType(paidLeave);
-        balance.setLeaveYear((short) 2026);
+        // Resolved from today rather than written down. The tests below apply
+        // for leave relative to LocalDate.now(), so a literal year is only
+        // correct until the calendar leaves it -- which is how the same
+        // pairing in UnpaidOverflowLeaveIT reported a whole leave as unpaid
+        // on the first working day of a new year.
+        balance.setLeaveYear(leaveBalanceService.resolveLeaveYear(LocalDate.now()));
         balance.setCarriedForwardDays(new BigDecimal("20"));
         leaveBalanceRepository.save(balance);
 
