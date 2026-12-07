@@ -7,8 +7,6 @@ import org.junit.jupiter.api.Test;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import static com.company.attendance.service.EmailTemplates.LOGO_CID;
-import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -131,22 +129,13 @@ class EmailTemplatesTest {
             // sign-off without anybody noticing.
             assertThat(message.text()).contains("Share India Insurance Brokers");
 
-            // Referenced by content id, never by URL: a remote image is
-            // blocked by default in Outlook and most webmail.
-            assertThat(message.html()).contains("src=\"cid:" + LOGO_CID + "\"");
-            assertThat(message.html()).doesNotContain("src=\"http");
+            // The branding is type, not a picture. No image at all: a
+            // remote one is blocked by default in Outlook and most webmail,
+            // and an inline one is listed as an attachment, so every routine
+            // approval arrived showing a paperclip.
+            assertThat(message.html()).doesNotContain("<img");
+            assertThat(message.html()).doesNotContain("cid:");
         }
-    }
-
-    @Test
-    @DisplayName("the mark the mail refers to is actually on the classpath")
-    void theMarkIsShipped() {
-        // The reference and the file are in different source trees, so one can
-        // be moved without the other. The symptom would be every mail arriving
-        // with a broken image, which no unit test on the markup alone catches.
-        assertThat(EmailTemplatesTest.class.getResource("/mail/shareindia-mark.png"))
-                .as("mail/shareindia-mark.png on the classpath")
-                .isNotNull();
     }
 
     @Test
@@ -160,20 +149,17 @@ class EmailTemplatesTest {
     }
 
     /**
-     * Writes the rendering out, with the logo pointed at a file.
+     * Writes the rendering out for a human to look at.
      *
-     * <p>A browser does not resolve {@code cid:}, which is what the real
-     * message uses, so a sample saved verbatim shows a broken image and the
-     * reviewer concludes the mail is broken. The substitution is the one
-     * difference between these files and what is sent.
+     * <p>Byte for byte what is sent. It used to need the {@code cid:} logo
+     * swapped for a file, because a browser does not resolve a content id and
+     * the sample looked broken; with nothing inline left there is nothing to
+     * substitute, so what a reviewer opens is the message.
      */
     private void save(String name, EmailTemplates.Message message) throws Exception {
         Files.createDirectories(SAMPLES);
-        Files.copy(Path.of("src", "main", "resources", "mail", "shareindia-mark.png"),
-                SAMPLES.resolve("shareindia-mark.png"), REPLACE_EXISTING);
 
-        Files.writeString(SAMPLES.resolve(name + ".html"),
-                message.html().replace("cid:" + LOGO_CID, "shareindia-mark.png"));
+        Files.writeString(SAMPLES.resolve(name + ".html"), message.html());
         Files.writeString(SAMPLES.resolve(name + ".txt"),
                 "Subject: " + message.subject() + "\n\n" + message.text());
     }
