@@ -321,6 +321,12 @@ public class RegularizationServiceImpl implements RegularizationService {
 
         Attendance savedAttendance = attendanceRepository.save(attendance);
 
+        // The correction may have handed minutes back to the month's grace
+        // pool -- a 12:36 punch-in corrected to 10:10 releases most of what it
+        // drew. Days later in the month that were charged only because the
+        // pool was empty get them back.
+        monthlyGraceService.refundRestOfMonth(employee.getId(), date, zone);
+
         // The original punch events are untouched. This one records that a
         // correction happened, so the log still explains the summary.
         recordCorrectionEvent(savedAttendance, employee, regularization);

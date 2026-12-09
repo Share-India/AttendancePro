@@ -9,7 +9,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.company.attendance.util.DateTimeUtils;
+
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
 
 /**
  * The month's shared grace allowance.
@@ -31,11 +35,13 @@ import java.time.LocalDate;
  * <ul>
  *   <li>Recomputing a day excludes that day's own prior spend from the total,
  *       so settling the same day twice does not charge the pool twice.
- *   <li>Changing an earlier day — a regularisation, a corrected punch — does
- *       not retroactively re-settle the later days of that month. They keep
- *       the figures they were settled with until something touches them. The
- *       alternative is recalculating a whole month on every approval, which
- *       would quietly rewrite records people have already seen and queried.
+ *   <li>Changing a day so that it draws less — a regularisation, a corrected
+ *       punch — refunds the rest of that month. The minutes released belong
+ *       to the pool, not to the day that gives them back, and a day charged
+ *       only because the pool was empty on the morning it was settled has a
+ *       claim on them. Without this the same 10:02 arrival is forgiven on one
+ *       date and a late mark on another, which is not a rule anybody can
+ *       follow. See {@link #refundRestOfMonth}.
  * </ul>
  */
 @Service
@@ -133,6 +139,79 @@ public class MonthlyGraceService {
 
         attendance.setGraceUsedMinutes(allowance.graceUsedMinutes());
         attendance.setLateMinutes(allowance.lateMinutes());
+    }
+
+    /**
+     * Gives the rest of the month back whatever the pool can now absorb.
+     *
+     * <p>Called after a day has been re-settled for less than it drew before.
+     * The minutes that releases belong to the month rather than to that day,
+     * so the days charged only because the pool was empty are entitled to
+     * them, and the caller's own day is left alone — it has just been settled.
+     *
+     * <p>Two bounds, both deliberate:
+     *
+     * <ul>
+     *   <li><strong>The current month only.</strong> A correction made in
+     *       February to a day in December does not rewrite December. That
+     *       month has been through payroll, and an approval should not
+     *       silently restate a payslip already paid.
+     *   <li><strong>Downwards only.</strong> A day is rewritten only where the
+     *       recomputation charges it less than it carries. A correction that
+     *       takes minutes <em>out</em> of the pool instead of returning them
+     *       can leave the month overdrawn, and the days already settled keep
+     *       what they were given: nobody acquires a late mark from somebody
+     *       else's approval.
+     * </ul>
+     *
+     * <p>A day's raw lateness is reconstructed as what it drew plus what it
+     * was charged — which is precisely what those two figures mean. No punch
+     * time, shift or policy is consulted, so this cannot disagree with the
+     * original settlement about anything except the pool.
+     *
+     * @param date the day just re-settled, excluded from the sweep
+     * @param zone the employee's zone, which decides what month it is now
+     * @return minutes of recorded lateness withdrawn across the month
+     */
+    @Transactional
+    public int refundRestOfMonth(Long employeeId, LocalDate date, ZoneId zone) {
+        if (employeeId == null || date == null) {
+            return 0;
+        }
+        ZoneId resolved = zone == null ? DateTimeUtils.FALLBACK_ZONE : zone;
+        if (!YearMonth.from(date).equals(YearMonth.now(resolved))) {
+            return 0;
+        }
+
+        LocalDate monthStart = monthStartNotBeforeTracking(date);
+        LocalDate monthEnd = date.withDayOfMonth(1).plusMonths(1).minusDays(1);
+
+        int refunded = 0;
+        for (Attendance day : attendanceRepository
+                .findLateDaysInMonthExcluding(employeeId, monthStart, monthEnd, date)) {
+
+            int raw = day.getGraceUsedMinutes() + day.getLateMinutes();
+            Allowance allowance = apply(employeeId, day.getAttendanceDate(), raw);
+
+            if (allowance.lateMinutes() >= day.getLateMinutes()) {
+                continue;
+            }
+
+            refunded += day.getLateMinutes() - allowance.lateMinutes();
+            day.setGraceUsedMinutes(allowance.graceUsedMinutes());
+            day.setLateMinutes(allowance.lateMinutes());
+
+            // Flushed, not merely saved: the next day's allowance is read back
+            // out of this same table, and an unflushed change would be spent
+            // twice.
+            attendanceRepository.saveAndFlush(day);
+        }
+
+        if (refunded > 0) {
+            log.info("Refunded {} late minute(s) to employee {} across {} after {} was re-settled",
+                    refunded, employeeId, YearMonth.from(date), date);
+        }
+        return refunded;
     }
 
     /** Minutes still available to this employee for the month containing {@code date}. */

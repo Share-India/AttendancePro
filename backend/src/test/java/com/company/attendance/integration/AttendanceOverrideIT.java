@@ -321,6 +321,33 @@ class AttendanceOverrideIT {
                         assertThat(entry.getAction()).isEqualTo(AuditAction.ATTENDANCE_OVERRIDE));
     }
 
+    @Test
+    @DisplayName("an override that frees the month's grace refunds the days it had emptied")
+    void refundsTheMonthsGrace() {
+        // Both dates are inside the current month whatever today's date is,
+        // which this needs: a refund deliberately will not reach back into a
+        // month payroll has already run. The sweep covers the whole month, not
+        // only the days after the one corrected.
+        LocalDate emptied = LocalDate.now(ZONE).withDayOfMonth(1);
+        LocalDate charged = emptied.plusDays(1);
+
+        // The day that drained the pool, and the one-minute arrival that became
+        // a late mark only because there was nothing left to absorb it.
+        settledDay(emptied, 30, 60);
+        settledDay(charged, 0, 1);
+
+        overrideService.override(superAdmin, employee.getId(), emptied,
+                new AttendanceOverrideRequest(on(emptied, 9, 30), on(emptied, 18, 30), false,
+                        "Door log shows 09:30 -- the device had the wrong time"));
+
+        // The thirty minutes went back to the month, so the minute the other
+        // day was charged is no longer owed.
+        Attendance refunded = attendanceRepository
+                .findByEmployeeIdAndAttendanceDate(employee.getId(), charged).orElseThrow();
+        assertThat(refunded.getLateMinutes()).isZero();
+        assertThat(refunded.getGraceUsedMinutes()).isEqualTo(1);
+    }
+
     // --------------------------------------------------------- what it refuses
 
     @Test
@@ -398,6 +425,22 @@ class AttendanceOverrideIT {
     /** A wall-clock time on the test's working day, in the office's own zone. */
     private Instant at(int hour, int minute) {
         return workday.atTime(hour, minute).atZone(ZONE).toInstant();
+    }
+
+    /** The same, on any date. */
+    private Instant on(LocalDate date, int hour, int minute) {
+        return date.atTime(hour, minute).atZone(ZONE).toInstant();
+    }
+
+    /** A day already settled, with the grace it drew and the lateness it kept. */
+    private void settledDay(LocalDate date, int graceUsed, int lateMinutes) {
+        Attendance attendance = new Attendance();
+        attendance.setEmployee(employee);
+        attendance.setAttendanceDate(date);
+        attendance.setGraceUsedMinutes(graceUsed);
+        attendance.setLateMinutes(lateMinutes);
+        attendance.setAttendanceStatus(AttendanceStatus.PRESENT);
+        attendanceRepository.saveAndFlush(attendance);
     }
 
     /**

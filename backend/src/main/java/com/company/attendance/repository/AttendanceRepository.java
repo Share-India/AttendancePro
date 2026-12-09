@@ -122,6 +122,27 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long>, J
                                                  @Param("to") LocalDate to,
                                                  @Param("excluding") LocalDate excluding);
 
+    /**
+     * The days of a month that carry recorded lateness, bar one.
+     *
+     * <p>For re-settling a month after an earlier day gave minutes back to the
+     * pool: these are the only days a refund can reach, since a day with no
+     * recorded lateness has nothing to refund. The exclusion keeps the day
+     * that triggered the refund out of its own sweep.
+     */
+    @Query("""
+           SELECT a FROM Attendance a
+            WHERE a.employee.id = :employeeId
+              AND a.attendanceDate BETWEEN :from AND :to
+              AND a.attendanceDate <> :excluding
+              AND a.lateMinutes > 0
+            ORDER BY a.attendanceDate ASC
+           """)
+    List<Attendance> findLateDaysInMonthExcluding(@Param("employeeId") Long employeeId,
+                                                  @Param("from") LocalDate from,
+                                                  @Param("to") LocalDate to,
+                                                  @Param("excluding") LocalDate excluding);
+
     @Query("""
            SELECT COALESCE(SUM(a.graceUsedMinutes), 0) FROM Attendance a
             WHERE a.employee.id = :employeeId

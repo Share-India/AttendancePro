@@ -20,6 +20,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -90,6 +91,19 @@ class MonthlyGraceIT {
         setting.setValueType("INT");
         setting.setCategory("ATTENDANCE");
         companySettingRepository.save(setting);
+    }
+
+    private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
+
+    /** A day of the month we are actually in -- the only one a refund touches. */
+    private LocalDate thisMonth(int dayOfMonth) {
+        return LocalDate.now(ZONE).withDayOfMonth(dayOfMonth);
+    }
+
+    private Attendance reload(LocalDate date) {
+        return attendanceRepository
+                .findByEmployeeIdAndAttendanceDate(employee.getId(), date)
+                .orElseThrow();
     }
 
     /** Records a settled day that spent {@code graceUsed} of the month's pool. */
@@ -271,6 +285,111 @@ class MonthlyGraceIT {
         recordDay(NEXT_MONTH, 30, 0);
 
         assertThat(grace.remainingFor(employee.getId(), NEXT_MONTH.plusDays(5))).isZero();
+    }
+
+    // -----------------------------------------------------------------
+    // Refunding the month after a correction
+    // -----------------------------------------------------------------
+    //
+    // A day is charged only because the pool was empty on the morning it was
+    // settled. Correcting an earlier day can refill the pool, and these hold
+    // that the charge goes with it -- otherwise the same 10:02 arrival is
+    // forgiven on one date and a late mark on another.
+    //
+    // All of these work in the current month, because that is the only month
+    // a refund is allowed to touch.
+
+    @Test
+    @DisplayName("a correction that gives the pool back refunds the days it had emptied")
+    void refundsTheDaysTheEmptyPoolCharged() {
+        LocalDate first = thisMonth(1);
+        LocalDate second = thisMonth(2);
+        LocalDate third = thisMonth(3);
+        LocalDate fourth = thisMonth(4);
+
+        // The shape this was reported in: one forgotten punch-in empties the
+        // month, and the three- and one-minute arrivals that follow become
+        // late marks -- two of which cost a day's pay.
+        recordDay(first, 2, 0);
+        recordDay(second, 28, 128);
+        recordDay(third, 0, 3);
+        recordDay(fourth, 0, 1);
+
+        // The 2nd is corrected to ten past and re-settled, which is what
+        // approving a regularization does to the day itself.
+        Attendance corrected = reload(second);
+        grace.applyTo(corrected, 10);
+        attendanceRepository.saveAndFlush(corrected);
+
+        assertThat(grace.refundRestOfMonth(employee.getId(), second, ZONE)).isEqualTo(4);
+
+        assertThat(reload(third).getLateMinutes()).isZero();
+        assertThat(reload(third).getGraceUsedMinutes()).isEqualTo(3);
+        assertThat(reload(fourth).getLateMinutes()).isZero();
+        assertThat(reload(fourth).getGraceUsedMinutes()).isEqualTo(1);
+
+        // The corrected day keeps what it was just settled with, the day that
+        // was never charged is untouched, and the month adds up: 2 + 10 + 3 + 1
+        // spent of 30.
+        assertThat(reload(second).getGraceUsedMinutes()).isEqualTo(10);
+        assertThat(reload(second).getLateMinutes()).isZero();
+        assertThat(reload(first).getGraceUsedMinutes()).isEqualTo(2);
+        assertThat(grace.remainingFor(employee.getId(), second)).isEqualTo(14);
+    }
+
+    @Test
+    @DisplayName("a refund stops at what the pool can actually cover")
+    void refundsOnlyWhatFits() {
+        LocalDate first = thisMonth(1);
+        LocalDate third = thisMonth(3);
+
+        recordDay(first, 30, 0);
+        recordDay(third, 0, 10);
+
+        // Re-settled at 24 rather than 30: six minutes come back, not ten.
+        Attendance corrected = reload(first);
+        grace.applyTo(corrected, 24);
+        attendanceRepository.saveAndFlush(corrected);
+
+        assertThat(grace.refundRestOfMonth(employee.getId(), first, ZONE)).isEqualTo(6);
+
+        assertThat(reload(third).getGraceUsedMinutes()).isEqualTo(6);
+        assertThat(reload(third).getLateMinutes()).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("a month payroll has already run is left exactly as payroll saw it")
+    void aClosedMonthIsNotRewritten() {
+        LocalDate closed = thisMonth(1).minusMonths(1);
+        LocalDate chargedThen = closed.plusDays(2);
+
+        recordDay(closed, 30, 0);
+        recordDay(chargedThen, 0, 5);
+
+        Attendance corrected = reload(closed);
+        grace.applyTo(corrected, 0);
+        attendanceRepository.saveAndFlush(corrected);
+
+        // The pool is free again, but last month's payslips have been paid.
+        assertThat(grace.refundRestOfMonth(employee.getId(), closed, ZONE)).isZero();
+        assertThat(reload(chargedThen).getLateMinutes()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("a refund never charges a day more than it already carried")
+    void aRefundOnlyEverLowers() {
+        LocalDate first = thisMonth(1);
+        LocalDate third = thisMonth(3);
+
+        // An overdrawn month -- 48 minutes spent of 30. However it came about,
+        // nobody acquires a late mark from somebody else's approval.
+        recordDay(first, 28, 0);
+        recordDay(third, 20, 5);
+
+        assertThat(grace.refundRestOfMonth(employee.getId(), first, ZONE)).isZero();
+
+        assertThat(reload(third).getGraceUsedMinutes()).isEqualTo(20);
+        assertThat(reload(third).getLateMinutes()).isEqualTo(5);
     }
 
     @Test

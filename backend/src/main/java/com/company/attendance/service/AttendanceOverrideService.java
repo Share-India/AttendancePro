@@ -179,6 +179,11 @@ public class AttendanceOverrideService {
 
         Attendance saved = attendanceRepository.save(attendance);
 
+        // Same as the regularization path: minutes this correction hands back
+        // to the month's grace pool are owed to the days that were charged
+        // only because it was empty.
+        monthlyGraceService.refundRestOfMonth(employee.getId(), date, zone);
+
         // Append-only, exactly as the regularization path does it: the device's
         // own punch events are left untouched and this is added beside them, so
         // the log still explains how the summary was reached.
