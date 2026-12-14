@@ -91,9 +91,12 @@ class BackdatedLeaveIT {
         employee.setEmploymentType(EmploymentType.PERMANENT);
         employee = employeeRepository.save(employee);
 
-        // Paid Leave as production has it: one day's notice, and now
-        // backdatable. The notice is the part that used to make the two
-        // settings cancel each other out.
+        // A day's notice and backdatable -- which is what Paid Leave carried
+        // when the two settings cancelled each other out. V38 has since set
+        // production's notice to zero, so this is no longer a copy of the
+        // live configuration: it is set here deliberately, because what
+        // these tests pin is the interaction between the two rules, and
+        // with no notice configured there is no interaction left to test.
         paidLeave = new LeaveType();
         paidLeave.setCode("PL");
         paidLeave.setName("Paid Leave");
